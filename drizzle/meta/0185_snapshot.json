@@ -1,6 +1,6 @@
 {
   "id": "a6f304f1-cf56-4b97-a1e6-2632d7428d33",
-  "prevId": "8d0c5a3e-4b71-4f0e-9c26-5e1a7bd39f42",
+  "prevId": "f68fe2b3-387a-42ed-8551-83f686125246",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -27483,7 +27483,7 @@
       "checkConstraints": {
         "tenant_domain_subdomain_check": {
           "name": "tenant_domain_subdomain_check",
-          "value": "\"tenant_domain\".\"subdomain\" ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' and \"tenant_domain\".\"subdomain\" not in ('www', 'app', 'admin', 'api')"
+          "value": "\"tenant_domain\".\"subdomain\" ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' and \"tenant_domain\".\"subdomain\" not in ('www', 'app', 'admin', 'api', 'mail')"
         }
       },
       "isRLSEnabled": false

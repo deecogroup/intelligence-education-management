@@ -78,12 +78,12 @@ delivers to mailboxes hosted in Vietnam. No published figures were found for the
 
 - **Bounces are not in the app yet.** `sent` means SES accepted the email. Until a webhook is built, bounce
   notices go to a mailbox someone reads. SES may also silently skip an address that bounced before.
-- The webhook is a separate issue. It must verify the SNS signature and store SES's own message id: SES
+- The webhook is a separate issue (#666). It must verify the SNS signature and store SES's own message id: SES
   replaces the `Message-ID` that the driver records today, so bounces could not be matched. It may need a
   migration.
 - While the SES account is in its trial mode or paused, SES refuses mail with a 554 reply. The driver treats
   that as final, so those emails are not retried. Do not set `EMAIL_DRIVER=smtp` before the review is passed.
-- No center may get the subdomain `mail`. It is not in `RESERVED_SUBDOMAINS` yet; add it with the setup issue.
+- No center may get the subdomain `mail`: it is a reserved name (migration `0184_reserve_mail_subdomain`).
 - Staff email addresses leave Vietnam. Include this in the legal check (row 80).
 
 ## Needed before it can go live

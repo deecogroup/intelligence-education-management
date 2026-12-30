@@ -189,7 +189,7 @@ const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
 |---|---|
 | Subdomain of an **active** center (after trimming whitespace and lowercasing) | One row, `is_active = true` |
 | Subdomain of a **suspended** center | One row, `is_active = false`: show a branded "temporarily unavailable" page; do not build a request context or allow sign-in |
-| **Closed** center, **unknown** label, **reserved** name (`www`, `app`, `admin`, `api`), anything that is not a single DNS label (`[a-z0-9]`, inner `-`, at most 63 characters), `NULL` | No row (`null`). All of these look the same to a visitor; respond as "not found" |
+| **Closed** center, **unknown** label, **reserved** name (`www`, `app`, `admin`, `api`, `mail`), anything that is not a single DNS label (`[a-z0-9]`, inner `-`, at most 63 characters), `NULL` | No row (`null`). All of these look the same to a visitor; respond as "not found" |
 
 - It returns only what the center's public login page already shows (name, logo, primary
   color). Time zone, locale, settings and anything else are read after the context is built.
@@ -199,7 +199,8 @@ const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
   change the caller's context.
 - Reserved names are also rejected by the `tenant_domain` CHECK constraint; the function
   checks them again so the list is enforced at the read path too. Adding a reserved name
-  means changing both, in one migration.
+  means changing both, in one migration, and `RESERVED_SUBDOMAINS` in `src/lib/tenancy/host.ts`
+  (last: `mail`, `drizzle/0184_reserve_mail_subdomain.sql`, for the sending domain of ADR `0026`).
 - The root domain is stripped by the caller (platform, issue #4/#5); the function takes the
   single label only.
 - **Where it is called** (issue #4): `src/proxy.ts` resolves the host on every request to
@@ -8443,13 +8444,14 @@ seed contains no student, guardian or staff name of either center. Playwright: t
 role gets 403; `/dev/outbox` shows the email.
 
 Rollback deletes the summary rows and restores 0152's function and 0087's policy. In tests `ROLLBACK_0183` / `REAPPLY_0183`
-are in `tests/db/rollback-0183.ts`; `ROLLBACK_0182` runs `ROLLBACK_0183` first. Tests: `tests/db/weekly-summary.test.ts`.
+are in `tests/db/rollback-0183.ts`; `ROLLBACK_0182` runs `ROLLBACK_0183` first, which runs `ROLLBACK_0184`
+(`tests/db/rollback-0184.ts`) first. Tests: `tests/db/weekly-summary.test.ts`.
 
 ### Migrated: custom student fields (issue #172, `drizzle/0178_student_custom_fields.sql`)
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 

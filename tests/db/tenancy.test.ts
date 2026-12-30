@@ -8,6 +8,7 @@ import { resolveTenantBySubdomain } from "@/db/resolve-tenant";
 import type { RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { seedTenants } from "../../scripts/db/seed-lib.mts";
+import { REAPPLY_0184, ROLLBACK_0184 } from "./rollback-0184";
 import { listTenantTables, NO_RLS_ALLOWLIST, tablesWithoutForcedRls, tenantTablesWithoutForcedRls } from "./catalog";
 
 const [A, B] = SEED_TENANTS;
@@ -646,6 +647,7 @@ describe("resolve_tenant() / resolveTenantBySubdomain()", () => {
       "APP",
       " admin ",
       "api",
+      "mail",
       "",
       "   ",
       `${A.subdomain}.example`,
@@ -664,6 +666,28 @@ describe("resolve_tenant() / resolveTenantBySubdomain()", () => {
       sql`select count(*)::int as n from resolve_tenant(null)`,
     );
     expect(n.n).toBe(0);
+  });
+
+  it("no center can be given the reserved subdomain mail; the rollback of 0184 frees it", async () => {
+    const claim = sql`insert into tenant_domain (subdomain, tenant_id) values ('mail', ${A.id})`;
+    const refused = await owner.db
+      .transaction((tx) => tx.execute(claim))
+      .then(() => null, (e: { cause?: unknown }) => e.cause);
+    expect(refused).toMatchObject({ code: "23514", constraint_name: "tenant_domain_subdomain_check" });
+
+    await inRolledBackTenant(
+      ctxFor(A),
+      async (tx) => {
+        await tx.execute(sql.raw(ROLLBACK_0184));
+        await tx.execute(claim);
+        expect((await resolveTenantBySubdomain("mail", tx))?.tenantId).toBe(A.id);
+        await tx.execute(sql`delete from tenant_domain where subdomain = 'mail'`);
+        await tx.execute(sql.raw(REAPPLY_0184));
+        expect(await resolveTenantBySubdomain("mail", tx)).toBeNull();
+        expect(await resolveTenantBySubdomain(A.subdomain, tx)).toEqual(brand(A));
+      },
+      owner.db,
+    );
   });
 
   it("reports a suspended center as inactive and hides a closed one", async () => {

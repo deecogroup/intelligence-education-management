@@ -68,7 +68,7 @@ page's status is fixed at 200 once its shell is sent):
 | Root domain, any other path | 404 |
 | Active center | Request continues; server components call `getCurrentTenant()` (`src/lib/tenancy/current.ts`) |
 | Suspended center, any path | 503, branded "temporarily unavailable" page rendered by the proxy; no sign-in |
-| Unknown, closed, reserved (`www`, `app`, `admin`, `api`), invalid, multi-level (`a.b.<root>`), IP address, other domain or wrong port | 404, Vietnamese "not found" page (`src/app/not-found.tsx`), the same for every case |
+| Unknown, closed, reserved (`www`, `app`, `admin`, `api`, `mail`), invalid, multi-level (`a.b.<root>`), IP address, other domain or wrong port | 404, Vietnamese "not found" page (`src/app/not-found.tsx`), the same for every case |
 | `/api/health` on any host | 200 (excluded from the proxy) |
 
 The host is read from the `Host` header only (`X-Forwarded-Host` is not trusted), so a front

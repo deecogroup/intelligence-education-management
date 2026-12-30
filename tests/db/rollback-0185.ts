@@ -1,7 +1,7 @@
 /**
  * Rolling back an older migration inside a test: 0185 (incoming Zalo messages, #135) is the newest migration
- * (journal idx 149, after 0183_owner_weekly_summary), so every older chain rolls it back first:
- * ROLLBACK_0183 (tests/db/rollback-0183.ts) runs ROLLBACK_0185 first and REAPPLY_0183 re-applies it last.
+ * (journal idx 150, after 0184_reserve_mail_subdomain), so every older chain rolls it back first:
+ * ROLLBACK_0184 (tests/db/rollback-0184.ts) runs ROLLBACK_0185 first and REAPPLY_0184 re-applies it last.
  * Deferred constraint checks run first: the down script alters audit_log and guardian. Nothing to clear:
  * the seed writes no audit entry with the new actions; its links go with the table.
  */

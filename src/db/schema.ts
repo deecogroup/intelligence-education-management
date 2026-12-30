@@ -129,7 +129,7 @@ export const tenantDomain = pgTable(
     index("tenant_domain_tenant_idx").on(t.tenantId),
     check(
       "tenant_domain_subdomain_check",
-      sql`${t.subdomain} ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' and ${t.subdomain} not in ('www', 'app', 'admin', 'api')`,
+      sql`${t.subdomain} ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' and ${t.subdomain} not in ('www', 'app', 'admin', 'api', 'mail')`,
     ),
   ],
 );
