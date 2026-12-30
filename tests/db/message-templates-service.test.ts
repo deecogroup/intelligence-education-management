@@ -211,8 +211,9 @@ describe("listing the types (AC1)", () => {
     await scenario(async (tx, as) => {
       await as(staff("owner"));
       const list = await listMessageTypeSettings(staff("owner"), { tx });
-      // A type without text yet (the Zalo invitation, #137) is not offered on the settings screen.
-      expect(list.map((t) => t.type).sort()).toEqual([...TEXT_MESSAGE_TYPES].sort());
+      // Not offered: a type without text yet (the Zalo invitation, #137), and the absence question while
+      // FEATURE_ABSENCE_MESSAGES is off, as here (#136).
+      expect(list.map((t) => t.type).sort()).toEqual(TEXT_MESSAGE_TYPES.filter((t) => t !== "absence_follow_up").sort());
       expect(list.map((t) => t.type)).not.toContain("weekly_owner_summary");
       const makeup = list.find((t) => t.type === "makeup_reminder")!;
       expect(makeup).toMatchObject({ sendingMode: "automatic", enabled: true, version: null });

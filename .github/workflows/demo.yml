@@ -92,6 +92,7 @@ jobs:
       FEATURE_SCHEDULE_MESSAGES: "on"
       # #137/#514: the Zalo badge and invitation, and "Gia đình đã liên kết Zalo" on the owner's overview.
       FEATURE_ZALO_LINKING: "on"
+      FEATURE_ABSENCE_MESSAGES: "on"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

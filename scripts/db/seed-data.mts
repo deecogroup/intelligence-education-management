@@ -1268,6 +1268,19 @@ export const SEED_SETTINGS: Record<string, unknown> = {
   "limits.import_max": 2000,
 };
 
+/**
+ * Settings only one center has, by subdomain (#136): center A agrees to AI reading absence messages, B does not.
+ * Both are on no screen (support only).
+ */
+export const SEED_CENTER_SETTINGS: Readonly<Record<string, Record<string, unknown>>> = {
+  "mau-a": { "absence.ai_enabled": true },
+};
+
+/** Every setting row the seed stores for a center. */
+export function seedSettingsOf(t: { subdomain: string }): Record<string, unknown> {
+  return { ...SEED_SETTINGS, ...SEED_CENTER_SETTINGS[t.subdomain] };
+}
+
 /** Teacher pay and waiting lists (#116, 0087); see SeedPay. */
 function makePay(t: "a" | "b", [b1, b2]: string[], courses: SeedCourse[], students: SeedStudent[], schedule: SeedSchedule): SeedPay {
   const payId = (n: number) => `00000000-0000-4000-800e-0001000${t}${String(n).padStart(4, "0")}`;

@@ -22,6 +22,7 @@ import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { lockMessageSettings } from "@/lib/settings/tuition-reminders";
 import type { ChannelText, MessageTypeSettings, SavedSetting, SavedTemplate, TemplateRevision } from "./types";
 import { checkTemplateBody, measureTemplate, normalizeTemplateBody, previewTemplate, ZALO_TEMPLATE_ID_PATTERN } from "./validate";
+import { offeredMessageTypes } from "@/lib/messaging/absence-messages-flag";
 
 export type MessageTemplatesDeps = { tx?: Tx; request?: AuditRequest };
 
@@ -78,7 +79,8 @@ export async function listMessageTypeSettings(ctx: PermissionContext, deps: Mess
         length: measureTemplate(channel, body),
       };
     };
-    return CATALOG_TYPES.map((s): MessageTypeSettings => {
+    const offered = new Set<string>(offeredMessageTypes(CATALOG_TYPES.map((s) => s.type)));
+    return CATALOG_TYPES.filter((s) => offered.has(s.type)).map((s): MessageTypeSettings => {
       const type = s.type as MessageType;
       const row = setting.get(type);
       return {

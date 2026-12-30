@@ -191,6 +191,28 @@ export function parseDataExportPayload(data: unknown): DataExportPayload | null 
 }
 
 /**
+ * Reads what a parent wrote on Zalo (issue #136, ADR 0030): one job per parent, singleton key = the guardian id,
+ * so a parent's messages are never read by two jobs at once. Payload strictly `{ tenantId, guardianId }`.
+ */
+export const INBOUND_PROCESS_QUEUE = "inbound.process";
+/**
+ * Every minute, per active tenant, as the system actor: a new job for messages whose job was lost, and unanswered
+ * questions past their time go to staff (issue #136). No job data.
+ */
+export const ABSENCE_SWEEP_QUEUE = "absence.sweep";
+export const ABSENCE_SWEEP_CRON = "* * * * *";
+
+/** The only payload of an inbound.process job: ids only. Strict. */
+export const inboundProcessPayloadSchema = z.object({ tenantId: z.uuid(), guardianId: z.uuid() }).strict();
+export type InboundProcessPayload = z.infer<typeof inboundProcessPayloadSchema>;
+
+/** Reads a job's data; null when it is not exactly `{ tenantId, guardianId }`. */
+export function parseInboundProcessPayload(data: unknown): InboundProcessPayload | null {
+  const r = inboundProcessPayloadSchema.safeParse(data);
+  return r.success ? r.data : null;
+}
+
+/**
  * Queue options. Retries of a channel failure (1, 5, 30 minutes, #80 AC5) are NOT pg-boss
  * retries: the worker records the attempt on the message row and sends a new job with
  * `startAfter` (./backoff.ts), so the row stays the record. pg-boss's own retry only covers an
@@ -350,6 +372,20 @@ export const QUEUES = {
     // The next run an hour later does the same work; the cleanup is idempotent.
     retryLimit: 0,
     expireInSeconds: 600,
+    deleteAfterSeconds: 24 * 3600,
+  },
+  [INBOUND_PROCESS_QUEUE]: {
+    policy: "stately",
+    // The sweep sends a new job for messages left `received`, at most INBOUND_MESSAGE_MAX_ATTEMPTS times each.
+    retryLimit: 0,
+    expireInSeconds: 120,
+    deleteAfterSeconds: 24 * 3600,
+  },
+  [ABSENCE_SWEEP_QUEUE]: {
+    policy: "singleton",
+    // The next run a minute later does the same work.
+    retryLimit: 0,
+    expireInSeconds: 300,
     deleteAfterSeconds: 24 * 3600,
   },
   [QUEUE_ALERTS_QUEUE]: {

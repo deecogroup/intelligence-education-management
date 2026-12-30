@@ -1252,6 +1252,13 @@ describe("SECURITY DEFINER inventory", () => {
     const pinned = ["search_path=pg_catalog, public, pg_temp"];
     const legacy = ["search_path=public, pg_temp"]; // 0002/0004/0005 helpers, reviewed then
     expect(r.map((f) => f.name)).toEqual([
+      // 0188 (#136): trigger; a conversation written by the system actor names a child of its parent and that
+      // child's report. Returns nothing. Not executable by the app.
+      "absence_conversation_system_links()",
+      // 0188 (#136, ADR 0030): the job that reads parents' Zalo messages (system actor only): the children of the
+      // parent with name, consent and session times; and the only path that records their report and confirmation.
+      "app_absence_candidates(p_guardian_id uuid, p_days integer)",
+      "app_absence_conversation_record(p_conversation_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_active_tenant_ids()",
       "app_analyze_import_tables()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
@@ -1604,7 +1611,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_zalo_invite_code_create(p_message_id uuid, p_phone text, p_code_hash text)",
       "app_zalo_invites_due()",
       "app_zalo_link_shared_phone(p_external_user_id text, p_phone text, p_proven boolean)",
-      // 0188 (#514): the caller's students with a parent linked to Zalo now, for the owner overview's figure;
+      // 0189 (#514): the caller's students with a parent linked to Zalo now, for the owner overview's figure;
       // student ids only, for the roles that see student records (42501 otherwise); read-only.
       "app_zalo_linked_students()",
       "attendance_guard()",

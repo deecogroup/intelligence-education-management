@@ -1,8 +1,8 @@
-// Owner overview, parents section (issue #514, migration 0188), as the APP role with fake data; every case is rolled back.
+// Owner overview, parents section (issue #514, migration 0189), as the APP role with fake data; every case is rolled back.
 // * getZaloLinkCoverage / app_zalo_linked_students: any linked parent counts the child; unfollowed and other students do not; a parent
 //   with children at two branches counts each child at its own branch; branch and tenant isolation; roles; no Zalo id comes back.
 // * listPortalSignIns: as many rows as the figure, one per login, children of the chosen branches only, no phone; pages; the audit entry.
-// * Rollback of 0188.
+// * Rollback of 0189.
 import { randomInt, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -18,7 +18,7 @@ import type { StaffContext } from "@/lib/auth/session";
 import { getGuardianZaloStatus } from "@/lib/messaging/zalo-link/links";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { REAPPLY_0188, ROLLBACK_0188 } from "./rollback-0188";
+import { REAPPLY_0189, ROLLBACK_0189 } from "./rollback-0189";
 
 // The flag, as the two callers of getZaloLinkCoverage read it (FEATURE_ZALO_LINKING).
 const flag = vi.hoisted(() => ({ zalo: false }));
@@ -292,7 +292,7 @@ describe("the portal sign-in list", () => {
     }));
 });
 
-describe("rollback of 0188", () => {
+describe("rollback of 0189", () => {
   it("drops the function and brings it back, executable by the app role only", () =>
     scenario(async (tx) => {
       const state = () =>
@@ -300,9 +300,9 @@ describe("rollback of 0188", () => {
                        from pg_proc where proname = 'app_zalo_linked_students'`);
       const before = await state();
       expect(before).toEqual([{ app: true, public: false, definer: true }]);
-      await tx.execute(sql.raw(ROLLBACK_0188));
+      await tx.execute(sql.raw(ROLLBACK_0189));
       expect(await state()).toEqual([]);
-      await tx.execute(sql.raw(REAPPLY_0188));
+      await tx.execute(sql.raw(REAPPLY_0189));
       expect(await state()).toEqual(before);
     }, owner.db));
 });

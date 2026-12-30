@@ -62,7 +62,8 @@ test.describe("owner: templates and sending modes", () => {
         // AC1 (list): every type as a compact row with its mode, switch and whether the text is built-in or edited;
         // texts, previews and limits are on the editor only.
         const cards = page.getByTestId("message-types").locator("> li");
-        await expect(cards).toHaveCount(13);
+        // 14 with FEATURE_ABSENCE_MESSAGES on (playwright.config.ts): the absence question is offered too (#136).
+        await expect(cards).toHaveCount(14);
         const card = page.getByTestId(`type-${TYPE}`);
         await expect(card.getByTestId("type-mode")).toBeVisible();
         await expect(card.getByTestId("type-enabled")).toBeVisible();

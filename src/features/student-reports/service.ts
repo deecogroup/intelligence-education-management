@@ -409,7 +409,7 @@ export type ZaloLinkCoverage = {
  * `activeEnrolments` as consent coverage, so `active` equals its figure for the running month) and how many of them have at least
  * one parent linked to the center's Zalo account who has not unfollowed it. No earlier month: a link that ends is deleted, so the
  * past cannot be worked out. Each branch asked for has a cell. Counts only; a Zalo id never leaves the database
- * (`app_zalo_linked_students`, 0188). The caller checks FEATURE_ZALO_LINKING and does not call this while it is off.
+ * (`app_zalo_linked_students`, 0189). The caller checks FEATURE_ZALO_LINKING and does not call this while it is off.
  */
 export async function getZaloLinkCoverage(tx: Tx, ctx: StaffContext, q: { branchIds: string[] }, now: Date = new Date()): Promise<ZaloLinkCoverage> {
   authorizeReport(ctx, q.branchIds);

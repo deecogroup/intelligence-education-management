@@ -1,5 +1,5 @@
 {
-  "id": "92c644dd-21e6-4a20-b5ec-17c069fcace0",
+  "id": "7136f478-2b23-43bd-b85d-15a02bf89a85",
   "prevId": "710134f9-0155-4765-8ffa-cde9948069e7",
   "version": "7",
   "dialect": "postgresql",
@@ -78,6 +78,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "review_due_at": {
+          "name": "review_due_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "closed_at": {
           "name": "closed_at",
@@ -233,6 +239,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "absence_conversation_tenant_review_due_idx": {
+          "name": "absence_conversation_tenant_review_due_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "review_due_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"absence_conversation\".\"state\" = 'awaiting_reply'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -341,7 +369,11 @@
         },
         "absence_conversation_review_reason_check": {
           "name": "absence_conversation_review_reason_check",
-          "value": "\"absence_conversation\".\"review_reason\" is null or (\"absence_conversation\".\"review_reason\" = btrim(\"absence_conversation\".\"review_reason\") and char_length(\"absence_conversation\".\"review_reason\") between 1 and 500)"
+          "value": "(\"absence_conversation\".\"review_reason\" is null or \"absence_conversation\".\"review_reason\" in ('no_answer', 'follow_ups_used', 'no_consent', 'no_child', 'several_absences', 'in_past', 'session_started', 'session_marked', 'no_sessions', 'too_far_ahead', 'ai_timeout', 'ai_error', 'internal_error'))\n          and (\"absence_conversation\".\"state\" <> 'needs_review' or \"absence_conversation\".\"review_reason\" is not null)"
+        },
+        "absence_conversation_review_due_check": {
+          "name": "absence_conversation_review_due_check",
+          "value": "\"absence_conversation\".\"state\" <> 'awaiting_reply' or \"absence_conversation\".\"review_due_at\" is not null"
         },
         "absence_conversation_closed_check": {
           "name": "absence_conversation_closed_check",
@@ -11222,6 +11254,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "process_attempts": {
+          "name": "process_attempts",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "reviewed_by": {
           "name": "reviewed_by",
           "type": "uuid",
@@ -11478,6 +11517,10 @@
         "inbound_message_content_check": {
           "name": "inbound_message_content_check",
           "value": "(\"inbound_message\".\"body\" is not null or \"inbound_message\".\"payload\" is not null)\n          and (\"inbound_message\".\"body\" is null or char_length(\"inbound_message\".\"body\") between 1 and 5000)\n          and (\"inbound_message\".\"payload\" is null or jsonb_typeof(\"inbound_message\".\"payload\") = 'object')"
+        },
+        "inbound_message_process_attempts_check": {
+          "name": "inbound_message_process_attempts_check",
+          "value": "\"inbound_message\".\"process_attempts\" between 0 and 20"
         },
         "inbound_message_reviewed_check": {
           "name": "inbound_message_reviewed_check",
@@ -14900,7 +14943,7 @@
       "checkConstraints": {
         "message_message_type_check": {
           "name": "message_message_type_check",
-          "value": "\"message\".\"message_type\" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite')"
+          "value": "\"message\".\"message_type\" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite', 'absence_follow_up')"
         },
         "message_recipient_kind_check": {
           "name": "message_recipient_kind_check",
@@ -14922,13 +14965,17 @@
           "name": "message_no_zalo_link_code_check",
           "value": "(\"message\".\"rendered_text\" is null or \"message\".\"rendered_text\" !~ 'LK-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}') and \"message\".\"params\"::text !~ 'LK-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}'"
         },
+        "message_absence_follow_up_check": {
+          "name": "message_absence_follow_up_check",
+          "value": "\"message\".\"message_type\" <> 'absence_follow_up' or (\"message\".\"recipient_kind\" = 'guardian' and \"message\".\"occasion\" ~ '^q[1-9]$')"
+        },
         "message_related_type_check": {
           "name": "message_related_type_check",
-          "value": "\"message\".\"related_type\" in ('student', 'enrolment', 'class_session', 'lesson_report', 'exercise', 'absence_report', 'schedule_notice', 'class_enrolment')"
+          "value": "\"message\".\"related_type\" in ('student', 'enrolment', 'class_session', 'lesson_report', 'exercise', 'absence_report', 'schedule_notice', 'class_enrolment', 'absence_conversation')"
         },
         "message_type_related_check": {
           "name": "message_type_related_check",
-          "value": "(\"message\".\"message_type\" || ':' || \"message\".\"related_type\") in ('absent_notice:class_session', 'absence_confirmation:absence_report', 'lesson_report_ready:lesson_report', 'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment', 'renewal_reminder:enrolment', 'makeup_confirmation:class_session', 'makeup_reminder:class_session', 'schedule_change:schedule_notice', 'consent_request:student', 'trial_confirmation:class_session', 'class_change:class_enrolment', 'zalo_follow_invite:student')"
+          "value": "(\"message\".\"message_type\" || ':' || \"message\".\"related_type\") in ('absent_notice:class_session', 'absence_confirmation:absence_report', 'lesson_report_ready:lesson_report', 'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment', 'renewal_reminder:enrolment', 'makeup_confirmation:class_session', 'makeup_reminder:class_session', 'schedule_change:schedule_notice', 'consent_request:student', 'trial_confirmation:class_session', 'class_change:class_enrolment', 'zalo_follow_invite:student', 'absence_follow_up:absence_conversation')"
         },
         "message_occasion_check": {
           "name": "message_occasion_check",
@@ -15418,7 +15465,7 @@
       "checkConstraints": {
         "message_setting_message_type_check": {
           "name": "message_setting_message_type_check",
-          "value": "\"message_setting\".\"message_type\" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite')"
+          "value": "\"message_setting\".\"message_type\" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite', 'absence_follow_up')"
         },
         "message_setting_sending_mode_check": {
           "name": "message_setting_sending_mode_check",
@@ -15616,7 +15663,7 @@
       "checkConstraints": {
         "message_template_message_type_check": {
           "name": "message_template_message_type_check",
-          "value": "\"message_template\".\"message_type\" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite')"
+          "value": "\"message_template\".\"message_type\" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite', 'absence_follow_up')"
         },
         "message_template_channel_check": {
           "name": "message_template_channel_check",
@@ -15752,7 +15799,7 @@
       "checkConstraints": {
         "message_template_default_message_type_check": {
           "name": "message_template_default_message_type_check",
-          "value": "\"message_template_default\".\"message_type\" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite')"
+          "value": "\"message_template_default\".\"message_type\" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite', 'absence_follow_up')"
         },
         "message_template_default_channel_check": {
           "name": "message_template_default_channel_check",
