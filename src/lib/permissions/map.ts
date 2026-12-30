@@ -106,6 +106,8 @@ export const PERMISSION_RESOURCES = [
    * branches; accountant, HR, sales and teachers: none (403, audited). Same as message_update (0143).
    */
   "message_approval",
+  /** Incoming Zalo messages that matched no parent (issue #135, ADR 0028 §9). */
+  "unmatched_messages",
   /** Enrolments without prices (who studies which course, at which branch). */
   "enrolments",
   /**
@@ -531,6 +533,9 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all" },
     write: { owner: "all" },
   },
+  // Issue #135: an unmatched incoming message has no branch, so the owner only (inbound_message_select, 0063);
+  // tests/db/unmatched-messages.test.ts keeps them in agreement.
+  unmatched_messages: { read: OWNER_ONLY, write: OWNER_ONLY },
   message_approval: {
     read: { owner: "all", branch_manager: "branch" },
     write: { owner: "all", branch_manager: "branch" },

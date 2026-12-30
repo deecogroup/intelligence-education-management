@@ -7,6 +7,7 @@ import {
   InboxIcon,
   MailCheckIcon,
   MessageCircleQuestionIcon,
+  MailQuestionIcon,
   MessageSquareMoreIcon,
   FileSpreadsheetIcon,
   FileUpIcon,
@@ -67,7 +68,7 @@ export type NavItem = {
   /** Other sections of the shell whose pages light this item up too (portal "Thêm" holds absence and attendance). */
   alsoActiveFor?: string[];
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read" | "write"; resource: "owner_alerts" | "weekly_summary" | "student_fields" | "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "owner_approvals" | "sales_targets" | "promotions" | "discount_requests" | "sales_dashboard" | "teacher_pay" | "message_log" | "absence_reviews" | "message_approval" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" | "data_export" };
+  requires?: { action: "read" | "write"; resource: "owner_alerts" | "weekly_summary" | "student_fields" | "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "owner_approvals" | "sales_targets" | "promotions" | "discount_requests" | "sales_dashboard" | "teacher_pay" | "message_log" | "absence_reviews" | "message_approval" | "unmatched_messages" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" | "data_export" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -137,6 +138,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "messages", labelKey: "messages", icon: MessageSquareTextIcon, requires: { action: "read", resource: "message_log" } },
     // Messages waiting for approval (issue #130): owner and branch managers of the message's branch.
     { segment: "messages/approval", labelKey: "messageApproval", icon: MailCheckIcon, requires: { action: "read", resource: "message_approval" } },
+    // Incoming Zalo messages that matched no parent (issue #135): the owner only.
+    { segment: "messages/unmatched", labelKey: "messageUnmatched", icon: MailQuestionIcon, requires: { action: "read", resource: "unmatched_messages" } },
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
     // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
     { segment: "reports/earned-outstanding", labelKey: "reportsEarnedOutstanding", icon: LandmarkIcon, requires: { action: "read", resource: "finance_reports" } },

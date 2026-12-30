@@ -69,6 +69,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   messages: { action: "read", resource: "message_log" },
   // Messages waiting for approval (issue #130): owner and branch managers; everyone else: 403.
   "messages/approval": { action: "read", resource: "message_approval" },
+  // Incoming messages that matched no parent (issue #135): the owner only.
+  "messages/unmatched": { action: "read", resource: "unmatched_messages" },
   reports: null,
   // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
   "reports/earned-outstanding": { action: "read", resource: "finance_reports" },
