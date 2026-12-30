@@ -51,8 +51,11 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   // Items whose page the role is refused are left out (issue #658): the item's `requires`, else the section's permission. A
   // convenience only: the page and the API check the permission again.
   const hiddenSegments = permissionHiddenSegments(NAV.staff, (action, resource) => can(session, action, resource as PermissionResource));
-  // Payroll (issue #142): a teacher's `own` pay scope has no staff screen (their view is #143's), so the entry is hidden.
-  if (session.role === "teacher" && !hiddenSegments.includes("payroll")) hiddenSegments.push("payroll");
+  // Payroll (issue #142) and the pay-rates list (issue #306): a teacher's `own` pay scope passes can() but has no staff screen (their
+  // views are #143's and /teacher/pay-rates), so both entries are hidden.
+  if (session.role === "teacher") {
+    for (const seg of ["payroll", "payroll/rates"]) if (!hiddenSegments.includes(seg)) hiddenSegments.push(seg);
+  }
   // Leave inbox and cover list (issue #105): behind FEATURE_LEAVE_REQUESTS; a teacher's view is My leave.
   if (session.role === "teacher" || !leaveRequestsEnabled()) {
     for (const seg of ["leave", "leave/cover"]) if (!hiddenSegments.includes(seg)) hiddenSegments.push(seg);
