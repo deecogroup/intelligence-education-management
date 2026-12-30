@@ -231,6 +231,9 @@ export const ERROR_CODES = [
   "lesson_report.carry_over_required",
   "lesson_report.session_cancelled",
   "lesson_report.due_before_session",
+  // AI lesson summary (#138, ADR 0031)
+  "lesson_summary.unavailable",
+  "lesson_summary.off",
   // Payment schedule of an enrolment (#83)
   "payment_schedule.empty",
   "payment_schedule.too_many",
@@ -688,6 +691,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "lesson_report.carry_over_required": 422,
   "lesson_report.session_cancelled": 409,
   "lesson_report.due_before_session": 422,
+  "lesson_summary.unavailable": 503,
+  "lesson_summary.off": 409,
   "payment_schedule.empty": 422,
   "payment_schedule.too_many": 422,
   "payment_schedule.invalid_date": 422,

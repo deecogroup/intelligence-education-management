@@ -1205,6 +1205,19 @@ export const TENANT_SETTINGS = {
     default: 2,
   },
 
+  // ----- AI lesson summary for parents (#138, ADR 0031; support only, on no screen until a provider is chosen) -----
+  /** Defaults row 63: the center agrees that a teacher's lesson note is sent to an AI to be written as a parent summary. */
+  "lesson_summary.ai_enabled": {
+    kind: "boolean",
+    group: "support",
+    defaultsRow: 63,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [138],
+    db: null,
+    default: false,
+  },
+
   // ----- Heavy requests per signed-in user (#575, ADR 0021; support only, on no screen) ------------
   // Defaults row 417. Requests of one class per user and window; read by src/lib/auth/user-request-limit.ts.
   "limits.window_minutes": {

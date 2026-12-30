@@ -25,6 +25,7 @@ export const STAFF_ROUTE_PATTERNS = [
   "/api/reports/promotions/export",
   "/api/reports/students/export",
   "/api/overview/compare/export",
+  "/api/lesson-reports/[sessionId]/summary",
 ] as const;
 
 const MATCHERS = STAFF_ROUTE_PATTERNS.map((pattern) => ({

@@ -179,6 +179,18 @@ describe("other resources", () => {
     expect(can(ctx("teacher"), "write", "placement_results", Y)).toBe(false);
   });
 
+  it("AI lesson summary draft (#138): only the session's teacher or substitute writes it, nobody reads it", () => {
+    expect(allowed("lesson_summary", "read")).toEqual([]);
+    expect(allowed("lesson_summary", "write")).toEqual(["teacher"]);
+    for (const role of ["owner", "branch_manager", "accountant", "sales", "hr"] as const) {
+      expect(() => authorize(ctx(role), "write", "lesson_summary", X, { ownRows: true }), role).toThrow(ForbiddenError);
+    }
+    expect(permissionScope(ctx("teacher"), "write", "lesson_summary")).toBe("own");
+    expect(() => authorize(ctx("teacher"), "write", "lesson_summary", X)).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("teacher"), "write", "lesson_summary", X, { ownRows: true })).not.toThrow();
+    expect(can(ctx("teacher"), "write", "lesson_summary", Y)).toBe(false);
+  });
+
   it("make-up scheduling (#126): owner, branch managers and sales schedule; teachers only mark their own separate lessons", () => {
     expect(allowed("makeup_scheduling", "read")).toEqual(["owner", "branch_manager", "sales"]);
     expect(allowed("makeup_scheduling", "write")).toEqual(["owner", "branch_manager", "sales"]);

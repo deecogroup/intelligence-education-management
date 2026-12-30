@@ -1244,6 +1244,10 @@
       "session_cancelled": "Buổi học này đã hủy nên không có báo cáo buổi học.",
       "due_before_session": "Hạn nộp không được trước ngày học ({date})."
     },
+    "lesson_summary": {
+      "unavailable": "Chưa viết được tóm tắt. Bạn vẫn có thể tự viết nhận xét và lưu báo cáo.",
+      "off": "Trung tâm đã tắt tính năng viết tóm tắt. Vui lòng tự viết nhận xét."
+    },
     "payment_schedule": {
       "empty": "Lịch đóng học phí cần ít nhất một đợt đóng.",
       "too_many": "Lịch đóng học phí chỉ được có tối đa {max} đợt đóng.",
@@ -3475,6 +3479,16 @@
     "removeMaterial": "Xóa tài liệu {label}",
     "teacherNote": "Nhận xét của giáo viên (không bắt buộc)",
     "teacherNoteHint": "Phụ huynh cả lớp sẽ đọc được nhận xét này. Không ghi thông tin riêng của từng học viên.",
+    "summary": {
+      "write": "Viết tóm tắt",
+      "writing": "Đang viết tóm tắt…",
+      "draftLabel": "Bản tóm tắt gợi ý",
+      "hint": "Bản này do máy viết từ nội dung bạn đã nhập. Vui lòng đọc và sửa trước khi dùng.",
+      "accept": "Dùng bản này",
+      "discard": "Bỏ bản này",
+      "namesRemoved": "Tên học viên trong nội dung đã được thay bằng \"học viên\". Vui lòng đọc lại bản tóm tắt.",
+      "topicRequired": "Vui lòng nhập chủ đề bài học trước khi viết tóm tắt."
+    },
     "save": "Lưu báo cáo",
     "saving": "Đang lưu…",
     "retry": "Thử lại",
