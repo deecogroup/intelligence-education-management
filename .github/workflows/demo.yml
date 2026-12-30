@@ -91,6 +91,7 @@ jobs:
       FEATURE_CLOSURE_REPLAN: "on"
       FEATURE_SCHEDULE_MESSAGES: "on"
       FEATURE_ZALO_LINKING: "on"
+      FEATURE_ABSENCE_MESSAGES: "on"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

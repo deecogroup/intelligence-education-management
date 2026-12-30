@@ -1586,6 +1586,7 @@
     "types": {
       "absentNotice": "Thông báo vắng mặt",
       "absenceConfirmation": "Xác nhận báo vắng",
+      "absenceFollowUp": "Hỏi thêm về báo vắng",
       "lessonReportReady": "Thông báo báo cáo buổi học",
       "homeworkReminder": "Nhắc bài tập về nhà",
       "paymentReminder": "Nhắc đóng học phí",
@@ -1623,6 +1624,7 @@
     "emailEmpty": "Chưa có email nào trong một giờ qua.",
     "emailTo": "Người nhận",
     "emailSubject": "Tiêu đề",
+    "buttons": "Nút trả lời",
     "queueTitle": "Tin nhắn tự động",
     "queueDescription": "Tin nhắn gửi cho phụ huynh và học viên qua hàng đợi, kênh thử nghiệm ghi lại thay vì gửi (50 tin gần nhất).",
     "queueEmpty": "Chưa có tin nhắn tự động nào.",
@@ -3676,6 +3678,17 @@
       "title": "Chưa có thông tin học phí",
       "child": "Học phí, các đợt đóng và phiếu thu của học viên sẽ hiện ở đây sau khi trung tâm ghi danh. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
       "self": "Học phí, các đợt đóng và phiếu thu của bạn sẽ hiện ở đây sau khi trung tâm ghi danh. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
+    }
+  },
+  "absenceReply": {
+    "missing": {
+      "student": "học viên",
+      "dates": "ngày vắng",
+      "reason": "lý do"
+    },
+    "buttons": {
+      "date": "Nghỉ {date}",
+      "form": "Mở đơn báo vắng"
     }
   },
   "portalAbsence": {
@@ -7945,7 +7958,8 @@
       "consent_request": "Xin đồng ý nhận tin",
       "trial_confirmation": "Xác nhận buổi học thử",
       "class_change": "Chuyển lớp",
-      "zalo_follow_invite": "Mời theo dõi Zalo"
+      "zalo_follow_invite": "Mời theo dõi Zalo",
+      "absence_follow_up": "Hỏi thêm về báo vắng"
     },
     "channel": {
       "fake": "Thử nghiệm",
@@ -8112,6 +8126,7 @@
       "thoi_han_khoa": "Tình trạng khóa học hiện tại, ví dụ: còn lại 3 buổi",
       "han_uu_dai": "Thời hạn áp dụng mức học phí gia hạn",
       "khoang_ngay": "Tuần báo cáo (từ thứ Hai đến Chủ nhật)",
+      "thong_tin_thieu": "Phần còn thiếu trong tin nhắn báo vắng",
       "tien_da_thu": "Tiền đã thu trong tuần",
       "so_tien_qua_han": "Học phí quá hạn cuối tuần",
       "ty_le_chuyen_can": "Tỷ lệ chuyên cần của tuần",
@@ -8162,7 +8177,8 @@
       "consent_request": "Xin đồng ý nhận tin",
       "trial_confirmation": "Xác nhận buổi học thử",
       "class_change": "Chuyển lớp",
-      "zalo_follow_invite": "Mời theo dõi Zalo"
+      "zalo_follow_invite": "Mời theo dõi Zalo",
+      "absence_follow_up": "Hỏi thêm về báo vắng"
     },
     "button": {
       "approve": "Duyệt",

@@ -46,6 +46,9 @@ Extended for #162 (migration `0183_owner_weekly_summary`, ADR `0023`, Proposed):
 `owner_weekly_summary` with its week, `period_start` (§9).
 Extended for #81 (migration `0162_message_channel_credential`, ADR `0020`, Proposed): the real Zalo
 channel, each center's encrypted provider login and the error code `channel_auth_failed`.
+Extended for #136 (migration `0188_absence_conversations`, ADR `0030`, Proposed): the type `absence_follow_up`
+(related type `absence_conversation`, occasions `q1`, `q2`), and answers to a parent's Zalo message: sent to the parent
+who wrote, exempt from quiet hours for 60 minutes, questions never by SMS.
 
 ## Context
 

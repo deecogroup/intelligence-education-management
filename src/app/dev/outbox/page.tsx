@@ -112,6 +112,19 @@ async function Outbox() {
                     <time dateTime={m.sentAt.toISOString()}>
                       {format.dateTime(m.sentAt, { dateStyle: "short", timeStyle: "medium" })}
                     </time>
+                    {m.buttons.length > 0 ? (
+                      <>
+                        <span className="text-muted-foreground">{t("buttons")}</span>
+                        <ul className="flex flex-col gap-2">
+                          {m.buttons.map((b) => (
+                            <li key={b.kind === "quick_reply" ? b.payload : b.url} className="rounded-md border px-3 py-2" data-testid="queue-outbox-button">
+                              <span className="block font-medium">{b.title}</span>
+                              <code className="text-muted-foreground block text-xs break-all">{b.kind === "quick_reply" ? b.payload : b.url}</code>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
                   </CardContent>
                 </Card>
               </li>

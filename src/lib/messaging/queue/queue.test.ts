@@ -52,6 +52,13 @@ describe("sending rules (#80 AC2–AC4)", () => {
   it("holds inside quiet hours until they end", () => {
     expect(decideRules("absent_notice", { ...rules, quietUntil: until }, ok)).toEqual({ kind: "hold", until });
   });
+  it("an answer to a parent who just wrote is not held (#136); every other rule still applies", () => {
+    const quiet = { ...rules, quietUntil: until };
+    expect(decideRules("absence_follow_up", quiet, ok, false, true)).toEqual({ kind: "deliver" });
+    expect(decideRules("absence_follow_up", quiet, ok, false, false)).toEqual({ kind: "hold", until });
+    expect(decideRules("absence_follow_up", quiet, { ...ok, messagesConsent: "withdrawn" }, false, true)).toEqual({ kind: "skip", status: "skipped_no_consent" });
+    expect(decideRules("absence_confirmation", { ...quiet, sendingMode: "staff_approval" }, ok, false, true)).toEqual({ kind: "approval" });
+  });
   it("skips without consent, also when withdrawn; the consent request is exempt", () => {
     expect(decideRules("absent_notice", rules, { ...ok, messagesConsent: null })).toEqual({ kind: "skip", status: "skipped_no_consent" });
     expect(decideRules("lesson_report_ready", rules, { ...ok, messagesConsent: "withdrawn" })).toEqual({
@@ -168,6 +175,8 @@ function renderValuesFor(type: MessageType): RenderValues {
       return { ...none, ...student };
     case "class_change":
       return { ...none, ...student, ...session, branchName: "Quận 1 (Mẫu)", previousClassName: "A0-02 (Mẫu)" };
+    case "absence_follow_up":
+      return { ...none, ...student };
   }
 }
 
@@ -203,6 +212,8 @@ describe("template values from the render read (#80 AC7)", () => {
     renewal_reminder: { zalo: "lien_ket", sms: null },
     schedule_change: { zalo: "lien_ket", sms: null },
     class_change: { zalo: "lien_ket", sms: null },
+    // Filled from message.params by the job (#136).
+    absence_follow_up: { zalo: "thong_tin_thieu", sms: "thong_tin_thieu" },
   };
   it.each(TEXT_MESSAGE_TYPES)("%s renders as expected from its values", (type) => {
     const src = MESSAGE_TEMPLATE_SOURCES.find((s) => s.type === type)!;

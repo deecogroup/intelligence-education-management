@@ -287,6 +287,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `attendance` | Điểm danh | | Noun and verb. |
 | `absenceReport` | Báo vắng | Xin phép, đơn nghỉ | A parent reporting an absence in advance. |
 | `absentNotice` | Thông báo vắng mặt | | Automatic message when a student is marked absent without a report; "vắng mặt" is allowed in message text. |
+| `absenceFollowUp` | Hỏi thêm về báo vắng | | Message type: the question to a parent whose Zalo message about an absence is incomplete (#136). It asks for "học viên", "ngày vắng", "lý do" ("ngày nghỉ" is a center holiday). Reply buttons: the child's full name, "Nghỉ T5 07/01", the reason labels of the form, and "Mở đơn báo vắng". |
 | `reviewQueue` | Cần xử lý | Hàng đợi | Fallback queue for unclear reports. |
 | `makeUpCredit` | Lượt học bù | Credit, buổi bù | |
 | `makeUpSession` | Buổi học bù | | |

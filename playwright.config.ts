@@ -71,6 +71,8 @@ export default defineConfig({
           FEATURE_CONSENT_WITHDRAWAL: "on",
           // Settings → Báo cáo tuần (#162); the default everywhere else stays off.
           FEATURE_WEEKLY_SUMMARY: "on",
+          // Absence reports from Zalo messages (#136); the fake AI, as DEPLOY_ENV=test leaves AI_PROVIDER unset.
+          FEATURE_ABSENCE_MESSAGES: "on",
           TRUSTED_PROXY_HOPS: "1",
           AUTH_EMAIL_HMAC_KEY: process.env.AUTH_EMAIL_HMAC_KEY ?? "e2e-test-only-email-hmac-key-not-secret",
           // DEPLOY_ENV=test: dev-only pages and the fake one-time code outbox (ADR 0009); the

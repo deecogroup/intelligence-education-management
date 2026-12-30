@@ -77,6 +77,9 @@ center's context and to every actor but `system`. Everything after runs in `with
 One transaction: look up the link, then `INSERT ... ON CONFLICT (tenant_id, channel, external_id) DO NOTHING`.
 A repeated delivery writes nothing. No network call and no job before the answer.
 
+> Amended by ADR `0030` §2 (#136): a matched `received` message also sends the job `inbound.process`, in a savepoint of this
+> transaction. Still no network call.
+
 | Case | Answer |
 |---|---|
 | Stored, or already stored | 200 |
