@@ -5,8 +5,8 @@ import { DashboardPanel } from "@/components/charts/dashboard-panel";
 import { compactVnd } from "@/components/charts/figures";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { CompareFigure, CompareUnit } from "@/features/owner-overview/compare-figures";
-import { figureByKey } from "@/features/owner-overview/compare-figures";
+import type { CompareColumn, CompareUnit } from "@/features/owner-overview/compare-figures";
+import type { CompareBy } from "@/features/owner-overview/compare-group-figures";
 import type { CompareDrills, CompareExtremes, CompareRow } from "@/features/owner-overview/compare-model";
 import { sortRows } from "@/features/owner-overview/compare-model";
 import { bestFirstDir, compareQuery, COMPARE_PAGE, type CompareDir } from "@/features/owner-overview/compare-params";
@@ -21,33 +21,43 @@ import { formatVnd } from "@/lib/format/money";
 type T = (key: string, values?: Record<string, string | number>) => string;
 const int = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 const one = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** Course and level views list at most this many bars, then "Xem tất cả" opens the table (report-dashboards.md section 6). */
+export const COMPARE_BAR_LIMIT = 6;
 const flex = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
-export type CompareViewState = { branchId: string | null; month: string; figure: string; sort: string; dir: CompareDir; /** The table stays open after the user sorted it. */ sorted?: boolean };
+export type CompareViewState = { by: CompareBy; /** The view when `by` is not in the address (kept out of the links). */ defaultBy: CompareBy; branchId: string | null; month: string; figure: string; sort: string; dir: CompareDir; /** The table stays open after the user sorted it. */ sorted?: boolean };
 type Props = {
   rows: CompareRow[];
   extremes: CompareExtremes;
   drills: CompareDrills;
-  figures: CompareFigure[];
+  figures: CompareColumn[];
   view: CompareViewState;
   currentMonth: string;
   /** Link of the Excel file for the current view; null when there is nothing to export. */
   exportHref: string | null;
+  /** Course and level views: leavers of the month in no row (defaults row 460). */
+  leftWithoutCourse?: number;
 };
 
 export function CompareView(props: Props) {
   const t = useTranslations("ownerOverview.compare");
-  if (props.rows.length === 0) return <EmptyState title={t("empty.title")} description={t("empty.description")} />;
+  if (props.rows.length === 0) {
+    const by = props.view.by;
+    return by === "branch" ? <EmptyState title={t("empty.title")} description={t("empty.description")} /> : <EmptyState title={t(`group.${by}.emptyTitle`)} description={t(`group.${by}.emptyDescription`)} />;
+  }
   return <CompareCharts {...props} />;
 }
 
-function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, exportHref }: Props) {
+function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, exportHref, leftWithoutCourse = 0 }: Props) {
   const tr = useTranslations("ownerOverview.compare");
   const t = tr as unknown as T;
   const provisional = view.month === currentMonth;
   const m = { month: Number(view.month.slice(5)), year: view.month.slice(0, 4) };
-  const chosen = figureByKey(view.figure) ?? figures[0];
-  const label = (f: CompareFigure) => t(`figures.${f.labelKey}`);
+  const chosen = figures.find((f) => f.key === view.figure) ?? figures[0];
+  const by = view.by;
+  // The words of the view: branches keep their own strings, courses and levels use the `group` ones (issue #505).
+  const w = (branchKey: string, groupKey: string, values?: Record<string, string | number>) => (by === "branch" ? t(branchKey, values) : t(`group.${by}.${groupKey}`, values));
+  const label = (f: CompareColumn) => t(`figures.${f.labelKey}`);
 
   const short = (n: number) => {
     const c = compactVnd(n);
@@ -60,40 +70,41 @@ function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, ex
     if (unit === "months") return t("units.monthsValue", { value: one.format(v) });
     return full ? formatVnd(v) : short(v);
   };
-  const mark = (key: string, branchId: string): "best" | "worst" | null => (extremes[key]?.best.includes(branchId) ? "best" : extremes[key]?.worst.includes(branchId) ? "worst" : null);
+  const mark = (key: string, rowId: string): "best" | "worst" | null => (extremes[key]?.best.includes(rowId) ? "best" : extremes[key]?.worst.includes(rowId) ? "worst" : null);
 
   // ---- ranked bars -------------------------------------------------------------------------
-  const ranked = sortRows(rows, chosen.key, bestFirstDir(chosen.key));
-  const items: BarListItem[] = ranked.map((r) => {
+  const ranked = sortRows(rows, chosen.key, bestFirstDir(chosen.key, by));
+  const limited = by !== "branch" && ranked.length > COMPARE_BAR_LIMIT;
+  const items: BarListItem[] = (limited ? ranked.slice(0, COMPARE_BAR_LIMIT) : ranked).map((r) => {
     const v = r.values[chosen.key] ?? null;
-    const k = mark(chosen.key, r.branchId);
-    const href = drills[r.branchId]?.[chosen.key] ?? null;
+    const k = mark(chosen.key, r.id);
+    const href = drills[r.id]?.[chosen.key] ?? null;
     const shown = text(chosen.unit, v, false);
     const args = { branch: r.name, value: text(chosen.unit, v, true), mark: k ? t(k) : "" };
     return {
-      key: r.branchId,
+      key: r.id,
       label: r.name,
       value: Math.max(0, v ?? 0),
       valueText: k ? t("chart.valueMark", { value: shown, mark: t(k) }) : shown,
       pattern: k === "best" ? "solid" : k === "worst" ? "diagonal" : "dots",
       href,
       ariaLabel: t(k ? (href ? "chart.barMarkOpen" : "chart.barMark") : href ? "chart.barOpen" : "chart.bar", args),
-      testId: `compare-bar-${r.branchId}`,
+      testId: `compare-bar-${r.id}`,
     };
   });
 
   // ---- folded table ------------------------------------------------------------------------
   const tableRows = sortRows(rows, view.sort, view.dir);
-  const sortHref = (key: string) => `${COMPARE_PAGE}${compareQuery({ branchId: view.branchId, month: view.month, figure: view.figure, sort: key, dir: view.sort === key ? (view.dir === "asc" ? "desc" : "asc") : bestFirstDir(key) })}`;
+  const sortHref = (key: string) => `${COMPARE_PAGE}${compareQuery({ by: view.by, defaultBy: view.defaultBy, branchId: view.branchId, month: view.month, figure: view.figure, sort: key, dir: view.sort === key ? (view.dir === "asc" ? "desc" : "asc") : bestFirstDir(key, by) })}`;
 
   return (
     <>
       <DashboardPanel
         testId="compare-ranking"
-        title={t("chart.title", { figure: label(chosen) })}
-        subtitle={t("chart.subtitle", m)}
+        title={w("chart.title", "chartTitle", { figure: label(chosen) })}
+        subtitle={t(by === "level" ? "chart.subtitleLevel" : "chart.subtitle", m)}
         helpLabel={t("chart.helpLabel")}
-        help={t("chart.help")}
+        help={w("chart.help", "chartHelp")}
         actions={
           <>
             {provisional ? <span className="rounded-sm border border-dashed border-foreground px-1.5 text-xs text-foreground" data-testid="compare-provisional">{t("provisional")}</span> : null}
@@ -101,25 +112,35 @@ function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, ex
           </>
         }
       >
-        <BarList framed={false} items={items} caption={t("chart.caption", { figure: label(chosen), ...m })} testId="compare-chart" />
+        <BarList framed={false} items={items} caption={w("chart.caption", "chartCaption", { figure: label(chosen), ...m })} testId="compare-chart" />
+        {limited ? (
+          <Link
+            href={`${COMPARE_PAGE}${compareQuery({ by: view.by, defaultBy: view.defaultBy, branchId: view.branchId, month: view.month, figure: view.figure, sort: view.sort, dir: view.dir })}#compare-data`}
+            aria-label={t("chart.viewAllLabel", { count: ranked.length })}
+            data-testid="compare-view-all"
+            className="inline-flex min-h-touch items-center self-start rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8"
+          >
+            {t("chart.viewAll")}
+          </Link>
+        ) : null}
       </DashboardPanel>
 
       <details id="compare-data" open={view.sorted ? true : undefined} className="group rounded-xl border bg-card p-3 shadow-sm lg:p-5" data-testid="compare-data">
         <summary className="min-h-touch cursor-pointer text-sm font-medium text-primary-text focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8">{t("table.show")}</summary>
         <div className="mt-3 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">{t("table.caption", m)}</h3>
+            <h3 className="text-sm font-semibold">{w("table.caption", "tableCaption", m)}</h3>
             {exportHref ? (
-              <a href={exportHref} aria-label={t("table.exportLabel")} className="inline-flex h-touch items-center rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:h-9" data-testid="compare-export">
+              <a href={exportHref} aria-label={w("table.exportLabel", "exportLabel")} className="inline-flex h-touch items-center rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:h-9" data-testid="compare-export">
                 {t("table.export")}
               </a>
             ) : null}
           </div>
-          <div className="overflow-x-auto" role="region" tabIndex={0} aria-label={t("table.caption", m)}>
+          <div className="overflow-x-auto" role="region" tabIndex={0} aria-label={w("table.caption", "tableCaption", m)}>
             <Table data-testid="compare-table">
               <TableHeader>
                 <TableRow>
-                  <TableHead>{t("table.branch")}</TableHead>
+                  <TableHead>{w("table.branch", "first")}</TableHead>
                   {figures.map((f) => (
                     <TableHead key={f.key} className="text-right" aria-sort={view.sort === f.key ? (view.dir === "asc" ? "ascending" : "descending") : "none"}>
                       <Link href={sortHref(f.key)} aria-label={t("table.sortBy", { figure: label(f) })} className="inline-flex min-h-touch items-center gap-1 rounded-sm whitespace-normal focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8" data-testid={`compare-sort-${f.key}`}>
@@ -132,13 +153,13 @@ function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, ex
               </TableHeader>
               <TableBody>
                 {tableRows.map((r) => (
-                  <TableRow key={r.branchId} data-testid={`compare-row-${r.branchId}`}>
+                  <TableRow key={r.id} data-testid={`compare-row-${r.id}`}>
                     <TableCell className="font-medium whitespace-nowrap">{r.name}</TableCell>
                     {figures.map((f) => {
                       const v = r.values[f.key] ?? null;
-                      const k = mark(f.key, r.branchId);
+                      const k = mark(f.key, r.id);
                       return (
-                        <TableCell key={f.key} className="text-right tabular-nums" data-testid={`compare-cell-${r.branchId}-${f.key}`} data-value={v ?? ""} data-mark={k ?? ""}>
+                        <TableCell key={f.key} className="text-right tabular-nums" data-testid={`compare-cell-${r.id}-${f.key}`} data-value={v ?? ""} data-mark={k ?? ""}>
                           {text(f.unit, v, true)}
                           {k ? <span className="block text-xs font-medium">{t(k)}</span> : null}
                         </TableCell>
@@ -150,6 +171,14 @@ function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, ex
             </Table>
           </div>
           <p className="text-xs text-muted-foreground">{t("table.note")}</p>
+          {by !== "branch" ? (
+            <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground" data-testid="compare-group-notes">
+              <li>{t("notes.totals")}</li>
+              {by === "level" ? <li>{t("notes.levelSource")}</li> : null}
+              {leftWithoutCourse > 0 ? <li data-testid="compare-left-without-course">{t("notes.leftWithoutCourse", { count: leftWithoutCourse })}</li> : null}
+              <li>{t("notes.earnedOpens")}</li>
+            </ul>
+          ) : null}
         </div>
       </details>
     </>

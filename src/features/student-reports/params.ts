@@ -50,9 +50,14 @@ export type StudentReportListParams = CashReportParams & {
   leavingReason: LeavingReasonKey | null;
   /** Active students with no consent recorded before the month end (`consent=missing`, #158); only for `kind=active` with a month. */
   consent: "missing" | null;
-  /** `kind`, `month`, `reason` or `consent` was given but is not valid for this list. */
+  /** The course comparison's drill-down (#505): only the students of one course (`course=<uuid>`) or of the courses of one level (`level=<key>`); only for the kinds active, new and left. */
+  courseId: string | null;
+  level: string | null;
+  /** `kind`, `month`, `reason`, `consent`, `course` or `level` was given but is not valid for this list. */
   problem: boolean;
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseStudentReportListParams(raw: Raw, currentMonth: string): StudentReportListParams {
   const base = parseCashParams(raw, currentMonth);
@@ -65,8 +70,19 @@ export function parseStudentReportListParams(raw: Raw, currentMonth: string): St
   const reason = (LEAVING_REASON_KEYS as readonly string[]).includes(reasonRaw) ? (reasonRaw as LeavingReasonKey) : null;
   const consentRaw = (first(raw.consent) ?? "").trim();
   const consent = consentRaw === "missing" && kind === "active" && month !== null ? "missing" : null;
-  const problem = kind === null || (monthRaw !== "" && month === null) || (reasonRaw !== "" && (reason === null || kind !== "left")) || (consentRaw !== "" && consent === null);
-  return { ...base, kind, month, leavingReason: kind === "left" ? reason : null, consent, problem };
+  const narrowable = kind === "active" || kind === "new" || kind === "left";
+  const courseRaw = (first(raw.course) ?? "").trim();
+  const levelRaw = (first(raw.level) ?? "").trim();
+  const courseId = narrowable && UUID.test(courseRaw) ? courseRaw.toLowerCase() : null;
+  const level = narrowable && courseId === null && levelRaw !== "" && levelRaw.length <= 80 ? levelRaw : null;
+  const problem =
+    kind === null ||
+    (monthRaw !== "" && month === null) ||
+    (reasonRaw !== "" && (reason === null || kind !== "left")) ||
+    (consentRaw !== "" && consent === null) ||
+    (courseRaw !== "" && courseId === null) ||
+    (levelRaw !== "" && level === null);
+  return { ...base, kind, month, leavingReason: kind === "left" ? reason : null, consent, courseId, level, problem };
 }
 
 export function studentReportQuery(p: { branchId?: string | null; from?: string | null; to?: string | null }): string {
@@ -78,12 +94,16 @@ export function studentReportQuery(p: { branchId?: string | null; from?: string 
   return out ? `?${out}` : "";
 }
 
-export function studentReportListQuery(p: { kind: StudentReportKind; month?: string | null; leavingReason?: LeavingReasonKey | null; consent?: "missing" | null; branchId?: string | null; from: string; to: string }): string {
+export function studentReportListQuery(p: { kind: StudentReportKind; month?: string | null; leavingReason?: LeavingReasonKey | null; consent?: "missing" | null; courseId?: string | null; level?: string | null; branchId?: string | null; from: string; to: string }): string {
   const s = new URLSearchParams();
   s.set("kind", p.kind);
   if (p.month) s.set("month", p.month);
   if (p.kind === "left" && p.leavingReason) s.set("reason", p.leavingReason);
   if (p.kind === "active" && p.consent) s.set("consent", p.consent);
+  if (p.kind === "active" || p.kind === "new" || p.kind === "left") {
+    if (p.courseId) s.set("course", p.courseId);
+    else if (p.level) s.set("level", p.level);
+  }
   if (p.branchId) s.set("branch", p.branchId);
   s.set("from", p.from);
   s.set("to", p.to);

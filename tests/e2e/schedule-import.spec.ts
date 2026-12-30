@@ -266,7 +266,7 @@ test("class file: type the weekly slots of an unreadable schedule, skip a room c
       csv(fileName, [
         "Mã lớp,Tên lớp,Khóa học,Giáo viên,Phòng,Ngày khai giảng,Lịch học,Sĩ số tối đa,Mã học viên",
         line(c1, teacher1, room1, "T2 18:00-19:30", code),
-        line(c2, teacher2, room2, "T2 đến T6 17:00-18:00"),
+        line(c2, teacher2, room2, "T6-T2 17:00-18:00"),
         line(c3, teacher1, room3, "T2 18:00-19:30"),
         line(c4, teacher2, room1, "T2 18:00-19:30"),
       ]),
@@ -279,8 +279,8 @@ test("class file: type the weekly slots of an unreadable schedule, skip a room c
     await expect(row(page, 2)).toContainText("Học viên");
     // C2: the schedule cannot be read: the file's text, why, and a way to type the slots.
     await expect(row(page, 3)).toContainText("Không đọc được lịch học");
-    await expect(row(page, 3).locator("[data-schedule-text]")).toHaveText("T2 đến T6 17:00-18:00");
-    await expect(row(page, 3)).toContainText("cách ghi như “T2-T4” hay “T2 đến T6” chưa rõ là từng ngày hay cả khoảng ngày");
+    await expect(row(page, 3).locator("[data-schedule-text]")).toHaveText("T6-T2 17:00-18:00");
+    await expect(row(page, 3)).toContainText("khoảng ngày viết ngược hoặc chưa rõ (ví dụ “T6-T2” hay “T2-T4-T6”)");
     await shot(page, info, "classes-schedule-fix");
     // C3: the teacher is booked in the same hour by the file's other class: a question. C4: the room is: an error.
     await expect(row(page, 4)).toContainText("Giáo viên trùng lịch với một lớp khác");
