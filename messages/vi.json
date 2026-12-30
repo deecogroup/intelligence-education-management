@@ -1672,7 +1672,11 @@
       "stored": "Đã lưu tin nhắn.",
       "duplicate": "Tin này đã nhận trước đó, không lưu thêm.",
       "matched": "Khớp với phụ huynh.",
-      "unmatched": "Chưa khớp phụ huynh."
+      "unmatched": "Chưa khớp phụ huynh.",
+      "linked": "Đã liên kết. Không lưu tin nhắn.",
+      "already_linked": "Người gửi đã liên kết với phụ huynh khác. Không lưu tin nhắn.",
+      "updated": "Đã ghi nhận theo dõi hoặc bỏ theo dõi.",
+      "unchanged": "Không có gì thay đổi."
     },
     "messages": {
       "title": "Tin nhắn thử gần nhất",
@@ -1686,8 +1690,28 @@
         "processed": "Đã xử lý",
         "needs_review": "Cần xem lại",
         "dismissed": "Đã bỏ qua"
+      },
+      "linkCode": {
+        "expired": "Mã liên kết đã hết hạn",
+        "used": "Mã liên kết đã được người khác dùng",
+        "unknown": "Mã liên kết không đúng"
+      },
+      "contact": {
+        "no_match": "Chia sẻ số điện thoại: không có phụ huynh nào dùng số này",
+        "ambiguous": "Chia sẻ số điện thoại: nhiều phụ huynh dùng số này",
+        "already_linked": "Chia sẻ số điện thoại: người gửi đã liên kết với phụ huynh khác",
+        "unproven": "Chia sẻ số điện thoại: chưa xác minh được số",
+        "invalid_phone": "Chia sẻ số điện thoại: số không hợp lệ"
       }
-    }
+    },
+    "linkedUnfollowed": "Phụ huynh này đã liên kết với một người gửi thử, người đó đã bỏ theo dõi.",
+    "linkingTitle": "Liên kết Zalo",
+    "code": "Mã liên kết",
+    "sendCode": "Gửi mã liên kết",
+    "phone": "Số điện thoại",
+    "sharePhone": "Chia sẻ số điện thoại",
+    "follow": "Theo dõi",
+    "unfollow": "Bỏ theo dõi"
   },
   "portalForbidden": {
     "title": "Trang này dành cho nhân viên trung tâm",

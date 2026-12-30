@@ -34,8 +34,14 @@ export function zaloLinkUrl(origin: string, code: string): string {
 }
 
 const CODES_IN_TEXT = new RegExp(ZALO_LINK_CODE_PATTERN, "g");
+// Every other form parseLinkCode accepts (any case, spaces or dashes anywhere or nowhere), inside a longer text.
+// It must not be part of a longer word, so that ordinary writing is left alone.
+const LOOSE_CODES_IN_TEXT = /(?<![\p{L}\p{N}])L[\s-]*K(?:[\s-]*[2-9A-HJ-NP-Z]){12}(?![\p{L}\p{N}])/giu;
 
-/** For `message.rendered_text`: `/zalo#***`. The database refuses a stored text that holds a code. */
+/**
+ * For every stored text, sent (`message.rendered_text`: `/zalo#***`; the database refuses a stored text that
+ * holds a code) or received (`inbound_message.body`): no stored text keeps a code that still works.
+ */
 export function redactLinkCodes(text: string): string {
-  return text.replace(CODES_IN_TEXT, "***");
+  return text.replace(CODES_IN_TEXT, "***").replace(LOOSE_CODES_IN_TEXT, "***");
 }

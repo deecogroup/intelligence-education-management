@@ -302,6 +302,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_ZALO_LINKING must be on or off" })),
+    // A phone number shared with the Official Account links a parent only when Zalo proves it is the sender's own
+    // (#137, ADR 0029 §3). Off by default: a match then goes to review. Set it "on" in tests and staging;
+    // production only after that fact about Zalo is checked (ADR 0029 §10).
+    ZALO_SHARED_PHONE_PROVEN: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "ZALO_SHARED_PHONE_PROVEN must be on or off" })),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),

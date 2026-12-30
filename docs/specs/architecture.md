@@ -8453,6 +8453,12 @@ getZaloAccountId(tenantId, db?) -> string | null
 parseLinkCode(text), zaloLinkUrl(origin, code), redactLinkCodes(text), ZALO_LINK_PATH
 ```
 
+Webhook and simulator (PR 3): `parseZaloEvent` also answers `{ kind: "follow" }` (follow, unfollow) and
+`{ kind: "contact" }` (`user_submit_info`, the phone number only). `src/lib/messaging/inbound/store.ts` has
+`storeInboundMessage(tenantId, message, db?, { linking })`, `storeSharedPhone(tenantId, contact, { proven })` and
+`applyFollowEvent(tenantId, follow)`; the caller passes `FEATURE_ZALO_LINKING` and `ZALO_SHARED_PHONE_PROVEN`.
+Every stored body or caption passes through `redactLinkCodes`.
+
 A phone change or merge that races with linking raises an error (`serialization_failure`, `guardian_merged_target`):
 let the webhook answer 500, Zalo delivers again. `createInviteLinkCode` raises `serialization_failure` too when `phone` is no
 longer the parent's: the worker rolls back and starts again from reading the parent.

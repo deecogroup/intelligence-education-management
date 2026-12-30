@@ -14,9 +14,11 @@ import { guardian, guardianChannelLink, inboundMessage, student, studentGuardian
 import { REASON_CHOICES } from "@/features/portal-absence/schema";
 import { requireStaff } from "@/lib/auth";
 import { STAFF_HOME } from "@/lib/auth/config";
+import { env } from "@/lib/env";
 import { formatDate, formatDateTime } from "@/lib/format/date";
 import type { AbsenceQuickReplyPayload } from "@/lib/messaging/inbound/quick-reply";
-import { SIM_PREFIX, simSenderOf, simulatorOpen } from "@/lib/messaging/inbound/simulator";
+import type { ContactProblem, LinkCodeProblem } from "@/lib/messaging/inbound/store";
+import { SIM_PREFIX, simulatorOpen } from "@/lib/messaging/inbound/simulator";
 import { checkPageAccess } from "@/lib/permissions";
 import { ZALO_SIMULATOR_PATH } from "@/lib/tenancy/routes";
 import { tenantToday } from "@/lib/tenancy/today";
@@ -100,19 +102,28 @@ async function Simulator({ searchParams }: { searchParams: Promise<{ guardian?: 
     return { parents, selected, children, messages, childNames: new Map(named.map((s) => [s.id, s.name])), timeZone };
   });
 
-  // Links are the system actor's only: ask only about this parent's own test sender.
-  const linked = data.selected
-    ? await withSystemActor(session.ctx.tenantId, async (tx) => {
-        const rows = await tx
-          .select({ id: guardianChannelLink.guardianId })
+  // Links are the system actor's only: ask only about this parent's own test senders.
+  const links = data.selected
+    ? await withSystemActor(session.ctx.tenantId, (tx) =>
+        tx
+          .select({ unfollowedAt: guardianChannelLink.unfollowedAt })
           .from(guardianChannelLink)
-          .where(and(eq(guardianChannelLink.channel, "zalo"), eq(guardianChannelLink.externalUserId, simSenderOf(data.selected!.id))));
-        return rows.length > 0;
-      })
-    : false;
+          .where(and(eq(guardianChannelLink.channel, "zalo"), eq(guardianChannelLink.guardianId, data.selected!.id), like(guardianChannelLink.externalUserId, `${SIM_PREFIX}%`))),
+      )
+    : [];
+  const linked = links.length > 0;
+  const unfollowed = linked && links.every((l) => l.unfollowedAt !== null);
+  const linking = env().FEATURE_ZALO_LINKING === "on";
 
   const content = (m: (typeof data.messages)[number]) => {
-    const payload = m.payload as AbsenceQuickReplyPayload | { kind: "unsupported" } | null;
+    const payload = m.payload as
+      | AbsenceQuickReplyPayload
+      | { kind: "unsupported" }
+      | { kind: "link_code"; outcome: LinkCodeProblem }
+      | { kind: "contact"; outcome: ContactProblem }
+      | null;
+    if (payload?.kind === "link_code") return t(`messages.linkCode.${payload.outcome}`);
+    if (payload?.kind === "contact") return t(`messages.contact.${payload.outcome}`);
     if (payload?.kind === "unsupported") return m.body ? `${t("messages.unsupported")}: ${m.body}` : t("messages.unsupported");
     if (payload?.kind !== "absence") return m.body;
     return [
@@ -157,7 +168,7 @@ async function Simulator({ searchParams }: { searchParams: Promise<{ guardian?: 
                   {t("choose")}
                 </Button>
               </form>
-              <LinkForm key={data.selected.id} guardianId={data.selected.id} linked={linked} />
+              <LinkForm key={data.selected.id} guardianId={data.selected.id} linked={linked} unfollowed={unfollowed} />
             </CardContent>
           </Card>
           <Card>
@@ -165,6 +176,7 @@ async function Simulator({ searchParams }: { searchParams: Promise<{ guardian?: 
               <SendForm
                 key={data.selected.id}
                 guardianId={data.selected.id}
+                linking={linking}
                 students={data.children}
                 reasons={REASON_CHOICES.map((value) => ({ value, label: tReasons(value) }))}
               />

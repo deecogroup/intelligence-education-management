@@ -1,62 +1,145 @@
-// Stores an incoming message once and matches it to a parent (ADR 0028 §4 and §5): one short transaction as the
-// `system` actor of the center, no network call and no job. Not audited: the row is the record. No "server-only":
-// database tests import it.
+// Stores an incoming message once and matches it to a parent (ADR 0028 §4 and §5), and applies what links a parent
+// to a Zalo user (ADR 0029 §2 to §5; the caller checks FEATURE_ZALO_LINKING): a link code sent as a message, a
+// shared phone number, follow and unfollow. One short transaction each as the `system` actor of the center, no
+// network call and no job: a code's expiry is checked with the transaction's start time, so nothing slow may come
+// before it. Stored messages are not audited: the row is the record (a new link is, in zalo-link/links.ts). No
+// "server-only": database tests import it.
 import { and, eq } from "drizzle-orm";
-import { guardianChannelLink, inboundMessage, withSystemActor, type InboundMessageStatus } from "@/db";
+import { guardianChannelLink, inboundMessage, withSystemActor, type InboundMessageStatus, type Tx } from "@/db";
+import { normalizeVnPhone } from "@/lib/phone";
+import { parseLinkCode, redactLinkCodes } from "../zalo-link/code";
+import { linkSharedPhone, recordFollowEvent, redeemLinkCode, type LinkCodeResult, type SharedPhoneResult } from "../zalo-link/links";
 import { parseQuickReply } from "./quick-reply";
-import type { IncomingContent, IncomingMessage } from "./zalo-event";
+import type { IncomingContact, IncomingContent, IncomingFollow, IncomingMessage } from "./zalo-event";
 
 type Db = Parameters<typeof withSystemActor>[2];
 
-export type StoredMessage = { outcome: "stored" | "duplicate"; matched: boolean };
+/** `linked` and `already_linked`: the text was a link code, and it is not stored. */
+export type StoredMessage = { outcome: "stored" | "duplicate" | "linked" | "already_linked"; matched: boolean };
 
-/** What is kept of a message (ADR 0028 §5). */
+/** Why a code or a shared phone number did not link; kept in the stored row's payload. */
+export type LinkCodeProblem = Exclude<LinkCodeResult["outcome"], "linked" | "already_linked">;
+export type ContactProblem = Exclude<SharedPhoneResult["outcome"], "linked"> | "invalid_phone";
+
+/** What is kept of a message (ADR 0028 §5). No stored text keeps a link code (ADR 0029, review finding 7). */
 export function storedFields(
   content: IncomingContent,
   matched: boolean,
 ): { body: string | null; payload: Record<string, unknown> | null; status: InboundMessageStatus } {
   const whenClear: InboundMessageStatus = matched ? "received" : "needs_review";
   if (content.type === "unsupported") {
-    return { body: content.caption, payload: { kind: "unsupported", event: content.event }, status: "needs_review" };
+    const body = content.caption === null ? null : redactLinkCodes(content.caption);
+    return { body, payload: { kind: "unsupported", event: content.event }, status: "needs_review" };
   }
   const reply = parseQuickReply(content.text);
   if (reply.kind === "absence") return { body: null, payload: reply.payload, status: whenClear };
-  return { body: content.text, payload: null, status: reply.kind === "invalid" ? "needs_review" : whenClear };
+  return { body: redactLinkCodes(content.text), payload: null, status: reply.kind === "invalid" ? "needs_review" : whenClear };
+}
+
+/** The event's own time, or now when that is missing or in the future. */
+function receivedAt(sentAt: Date | null): Date {
+  const now = new Date();
+  return sentAt && sentAt <= now ? sentAt : now;
+}
+
+/** Writes the row, or nothing for a repeated delivery. */
+async function insertOnce(tx: Tx, row: typeof inboundMessage.$inferInsert): Promise<"stored" | "duplicate"> {
+  const rows = await tx
+    .insert(inboundMessage)
+    .values(row)
+    .onConflictDoNothing({ target: [inboundMessage.tenantId, inboundMessage.channel, inboundMessage.externalId] })
+    .returning({ id: inboundMessage.id });
+  return rows.length > 0 ? "stored" : "duplicate";
 }
 
 /**
  * `externalId` is required here: the caller gives a message without Zalo's id one of its own. A repeated delivery
- * writes nothing. The sender is matched only by the center's own link: never by phone, name or text.
+ * writes nothing. The sender is matched only by the center's own link: never by phone, name or text. With
+ * `linking`, a text that is as a whole a link code is used up instead; a code that does not work is stored for
+ * review without the code.
  * Throws TenantNotActiveError for a center that is not active.
  */
 export async function storeInboundMessage(
   tenantId: string,
   message: IncomingMessage & { externalId: string },
   db?: Db,
+  { linking = false }: { linking?: boolean } = {},
 ): Promise<StoredMessage> {
+  const code = linking && message.content.type === "text" ? parseLinkCode(message.content.text) : null;
   return withSystemActor(
     tenantId,
     async (tx) => {
+      let problem: LinkCodeProblem | null = null;
+      if (code) {
+        const used = await redeemLinkCode(tx, { code, zaloUserId: message.senderId });
+        if (used.outcome === "linked" || used.outcome === "already_linked") return { outcome: used.outcome, matched: true };
+        problem = used.outcome;
+      }
       const [link] = await tx
         .select({ guardianId: guardianChannelLink.guardianId })
         .from(guardianChannelLink)
         .where(and(eq(guardianChannelLink.channel, "zalo"), eq(guardianChannelLink.externalUserId, message.senderId)));
-      const now = new Date();
-      const rows = await tx
-        .insert(inboundMessage)
-        .values({
-          tenantId,
-          channel: "zalo",
-          externalId: message.externalId,
-          senderZaloUserId: message.senderId,
-          matchedGuardianId: link?.guardianId ?? null,
-          receivedAt: message.sentAt && message.sentAt <= now ? message.sentAt : now,
-          ...storedFields(message.content, !!link),
-        })
-        .onConflictDoNothing({ target: [inboundMessage.tenantId, inboundMessage.channel, inboundMessage.externalId] })
-        .returning({ id: inboundMessage.id });
-      return { outcome: rows.length > 0 ? "stored" : "duplicate", matched: !!link };
+      const outcome = await insertOnce(tx, {
+        tenantId,
+        channel: "zalo",
+        externalId: message.externalId,
+        senderZaloUserId: message.senderId,
+        matchedGuardianId: link?.guardianId ?? null,
+        receivedAt: receivedAt(message.sentAt),
+        ...(problem
+          ? { body: null, payload: { kind: "link_code", outcome: problem }, status: "needs_review" as const }
+          : storedFields(message.content, !!link)),
+      });
+      return { outcome, matched: !!link };
     },
     db,
   );
+}
+
+/**
+ * A shared phone number (ADR 0029 §3). It links only a proven number of exactly one parent; then nothing is stored.
+ * Anything else is stored once for review, with the number when it is one and no parent.
+ */
+export async function storeSharedPhone(
+  tenantId: string,
+  contact: IncomingContact & { externalId: string },
+  { proven }: { proven: boolean },
+  db?: Db,
+): Promise<StoredMessage> {
+  const phone = normalizeVnPhone(contact.phone);
+  return withSystemActor(
+    tenantId,
+    async (tx) => {
+      let problem: ContactProblem = "invalid_phone";
+      if (phone) {
+        const result = await linkSharedPhone(tx, { phone, zaloUserId: contact.senderId, proven });
+        if (result.outcome === "linked") return { outcome: "linked" as const, matched: true };
+        problem = result.outcome;
+      }
+      const outcome = await insertOnce(tx, {
+        tenantId,
+        channel: "zalo",
+        externalId: contact.externalId,
+        senderZaloUserId: contact.senderId,
+        senderPhone: phone,
+        matchedGuardianId: null,
+        receivedAt: receivedAt(contact.sentAt),
+        body: null,
+        payload: { kind: "contact", outcome: problem },
+        status: "needs_review",
+      });
+      return { outcome, matched: false };
+    },
+    db,
+  );
+}
+
+/** Follow or unfollow (ADR 0029 §4). Nothing is kept of a person who is not linked, or of a late older event. */
+export async function applyFollowEvent(tenantId: string, follow: IncomingFollow, db?: Db): Promise<{ outcome: "updated" | "unchanged" }> {
+  const done = await withSystemActor(
+    tenantId,
+    (tx) => recordFollowEvent(tx, { zaloUserId: follow.senderId, kind: follow.type, at: follow.at }),
+    db,
+  );
+  return { outcome: done ? "updated" : "unchanged" };
 }

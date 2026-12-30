@@ -65,6 +65,9 @@ export default defineConfig({
           FEATURE_SUBSTITUTES: "on",
           FEATURE_CLOSURE_REPLAN: "on",
           FEATURE_SCHEDULE_MESSAGES: "on",
+          // Linking families to Zalo (#137): the simulator's codes, shared phones and follow events.
+          FEATURE_ZALO_LINKING: "on",
+          ZALO_SHARED_PHONE_PROVEN: "on",
           FEATURE_CONSENT_WITHDRAWAL: "on",
           // Settings → Báo cáo tuần (#162); the default everywhere else stays off.
           FEATURE_WEEKLY_SUMMARY: "on",
