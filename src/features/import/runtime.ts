@@ -12,6 +12,7 @@ import type { ImportKind } from "@/db/schema";
 import { formatDateTime } from "@/lib/format/date";
 import { studentFieldsEnabled } from "@/features/student-fields/flag";
 import { DbImportRepository } from "./repository";
+import { importLinkKinds } from "./link";
 import { importHistory } from "./undo";
 import type { ImportDeps } from "./service";
 
@@ -21,6 +22,18 @@ import type { ImportDeps } from "./service";
 
 export function importWizardEnabled(): boolean {
   return env().FEATURE_IMPORT_WIZARD === "on";
+}
+
+/**
+ * Kinds the user may import in at least one branch, for the menu entry and the buttons on the lists (#646);
+ * empty while FEATURE_IMPORT_WIZARD is off. Reads payments.record_roles only for a role with tuition write.
+ */
+export async function importLinkKindsFor(session: StaffSession): Promise<ImportKind[]> {
+  if (!importWizardEnabled()) return [];
+  const paymentRoleOk = can(session, "write", "tuition")
+    ? await withTenant(session.ctx, async (tx) => (await new DbImportRepository(tx).paymentRecordRoles()).includes(session.ctx.role))
+    : false;
+  return importLinkKinds(session, paymentRoleOk);
 }
 
 /** Active branches the user may import into, for the branch picker (names only). */
