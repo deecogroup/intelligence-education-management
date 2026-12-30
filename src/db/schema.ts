@@ -49,7 +49,7 @@ export const USER_STATUSES = ["invited", "active", "disabled"] as const;
 /**
  * `user`: a signed-in staff member (actor_user_id required). `anonymous`: no one signed in yet
  * (failed sign-in on an unknown account, pre-sign-in context). `system`: a background job.
- * `platform`: support staff (their id is not stored here). Only `user` has an actor_user_id.
+ * `platform`: support staff (`platform_admin_id`, 0194). Only `user` has an actor_user_id.
  */
 export const AUDIT_ACTOR_TYPES = ["user", "anonymous", "system", "platform"] as const;
 /** Longest stored user agent; the writer truncates to this. */
@@ -296,6 +296,8 @@ export const auditLog = pgTable(
     branchId: uuid("branch_id"),
     actorType: text("actor_type").notNull().default("user"),
     actorUserId: uuid("actor_user_id"),
+    /** The support account of a `platform` entry (0194, ADR 0027 §8); required for new ones by the insert policy. */
+    platformAdminId: uuid("platform_admin_id").references((): AnyColumn => platformAdmin.id),
     action: text("action").notNull(),
     entityType: text("entity_type").notNull(),
     entityId: text("entity_id"),
@@ -328,6 +330,8 @@ export const auditLog = pgTable(
     ),
     // Must list exactly AUDIT_ACTIONS; tests/db/audit-actions.test.ts compares the two.
     check("audit_log_action_check", sql`${t.action} in (${inList(AUDIT_ACTIONS)})`),
+    check("audit_log_platform_admin_check", sql`${t.platformAdminId} is null or ${t.actorType} = 'platform'`),
+    index("audit_log_platform_admin_idx").on(t.platformAdminId).where(sql`${t.platformAdminId} is not null`),
     check(
       "audit_log_user_agent_check",
       sql`char_length(${t.userAgent}) <= ${sql.raw(String(AUDIT_USER_AGENT_MAX))}`,
@@ -3188,9 +3192,16 @@ export const NOTIFICATION_KINDS = [
   "discount_request.closed",
   /** 0155 (#161): an owner alert opened (once per condition until it clears). Entity = the owner_alert row. */
   "owner_alert.opened",
+  /**
+   * 0194 (#185, ADR 0027 §9): platform support asked for access, opened a visit, or a visit ended before its time;
+   * to every active owner (not to the owner who ended it). Entity = the `support_access`.
+   */
+  "support.requested",
+  "support.opened",
+  "support.ended",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
-export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part", "class", "follow_up_task", "discount_request", "owner_alert"] as const;
+export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part", "class", "follow_up_task", "discount_request", "owner_alert", "support_access"] as const;
 export type NotificationEntityType = (typeof NOTIFICATION_ENTITY_TYPES)[number];
 export const SCHEDULE_NOTE_MAX = 500;
 /** ISO weekday of a class pattern: 1 = Monday ... 7 = Sunday (`extract(isodow ...)`). */
@@ -9195,5 +9206,298 @@ export const ownerAlert = pgTable(
       sql`${t.lastSeenOn} >= ${t.openedOn} and (${t.clearedOn} is null or ${t.clearedOn} >= ${t.lastSeenOn})`,
     ),
     check("owner_alert_accountant_check", sql`${t.branchId} is not null or not ${t.accountantVisible}`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Platform support access (#185, migration 0194, ADR 0027). The platform_admin* tables belong to the platform, not to a
+// center: no tenant_id, no grant to iem_app or iem_support; only the definer functions of 0194 reach them. Support never
+// reads any table: iem_support may only execute the functions of ADR 0027 §11.
+// ---------------------------------------------------------------------------------------------
+
+export const PLATFORM_ADMIN_STATUSES = ["invited", "active", "locked", "disabled"] as const;
+export type PlatformAdminStatus = (typeof PLATFORM_ADMIN_STATUSES)[number];
+export const PLATFORM_ADMIN_ATTEMPT_KINDS = ["sign_in", "step_up"] as const;
+export type PlatformAdminAttemptKind = (typeof PLATFORM_ADMIN_ATTEMPT_KINDS)[number];
+/** What happens to admin accounts outside any center (`platform_admin_event.event`); append-only. */
+export const PLATFORM_ADMIN_EVENTS = [
+  "account.created",
+  "account.setup_completed",
+  "account.reset",
+  "account.unlocked",
+  "account.locked",
+  "account.disabled",
+  "sign_in",
+  /** `data.reason`: the real cause, which the sign-in screen never shows. */
+  "sign_in_failed",
+  "sign_in_limited",
+  "step_up_failed",
+  "step_up_limited",
+  "sign_out",
+  /** `data.tenantId`: the center found, or null. The typed text is not stored. */
+  "center.looked_up",
+] as const;
+export type PlatformAdminEvent = (typeof PLATFORM_ADMIN_EVENTS)[number];
+
+/** Reason categories (defaults row 495, open). They inform the owner; they never change what support can see. */
+export const SUPPORT_REASON_CODES = ["delivery", "import", "setup", "other"] as const;
+export type SupportReasonCode = (typeof SUPPORT_REASON_CODES)[number];
+export const SUPPORT_REASON_TEXT_MIN = 10;
+export const SUPPORT_REASON_TEXT_MAX = 500;
+/** Length of a visit in minutes; 60 at most (defaults row 76, open). */
+export const SUPPORT_VISIT_MINUTES = [15, 30, 60] as const;
+export type SupportVisitMinutes = (typeof SUPPORT_VISIT_MINUTES)[number];
+export const SUPPORT_DECISIONS = ["approved", "declined"] as const;
+export type SupportDecision = (typeof SUPPORT_DECISIONS)[number];
+export const SUPPORT_END_REASONS = [
+  "withdrawn",
+  "approval_cancelled",
+  "support_ended",
+  "owner_ended",
+  "signed_out",
+  "session_replaced",
+  "account_closed",
+] as const;
+export type SupportEndReason = (typeof SUPPORT_END_REASONS)[number];
+export const SUPPORT_VIEW_CODES = ["overview", "delivery", "imports"] as const;
+export type SupportViewCode = (typeof SUPPORT_VIEW_CODES)[number];
+
+/** A named platform employee who may ask centers for support access. Written by the operator functions of 0194. */
+export const platformAdmin = pgTable(
+  "platform_admin",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    /** What centers see instead of a name (defaults row 491), e.g. HT-01. */
+    supportCode: text("support_code").notNull(),
+    status: text("status").$type<PlatformAdminStatus>().notNull().default("invited"),
+    /** Failed sign-ins and code checks since the last successful sign-in; the 10th locks the account. */
+    failedInARow: integer("failed_in_a_row").notNull().default(0),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("platform_admin_email_key").on(t.email),
+    unique("platform_admin_support_code_key").on(t.supportCode),
+    check("platform_admin_email_check", sql`${t.email} = lower(btrim(${t.email})) and ${t.email} like '%_@_%' and char_length(${t.email}) <= 254`),
+    check("platform_admin_support_code_check", sql`${t.supportCode} ~ '^HT-[0-9]{2,4}$'`),
+    check("platform_admin_status_check", sql`${t.status} in (${inList(PLATFORM_ADMIN_STATUSES)})`),
+    check("platform_admin_failed_check", sql`${t.failedInARow} >= 0`),
+    check("platform_admin_disabled_check", sql`(${t.status} = 'disabled') = (${t.disabledAt} is not null)`),
+  ],
+);
+
+/** Password hash (argon2id) and encrypted TOTP secret of an account; exists only after a completed setup. */
+export const platformAdminCredential = pgTable(
+  "platform_admin_credential",
+  {
+    platformAdminId: uuid("platform_admin_id").primaryKey().references(() => platformAdmin.id),
+    passwordHash: text("password_hash").notNull(),
+    totpSecretEncrypted: text("totp_secret_encrypted").notNull(),
+    /** The last accepted 30-second step: only increases, so a code works once. */
+    lastTotpStep: bigint("last_totp_step", { mode: "number" }).notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("platform_admin_credential_password_check", sql`${t.passwordHash} like '$argon2id$%'`),
+    check("platform_admin_credential_totp_check", sql`${t.totpSecretEncrypted} like 'v1.%'`),
+  ],
+);
+
+/** One-time setup link (30 minutes); only the SHA-256 of the token. */
+export const platformAdminSetupToken = pgTable(
+  "platform_admin_setup_token",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    platformAdminId: uuid("platform_admin_id").notNull().references(() => platformAdmin.id),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("platform_admin_setup_token_hash_key").on(t.tokenHash),
+    uniqueIndex("platform_admin_setup_token_live_key").on(t.platformAdminId).where(sql`${t.endedAt} is null`),
+    index("platform_admin_setup_token_admin_idx").on(t.platformAdminId),
+    check("platform_admin_setup_token_hash_check", sql`${t.tokenHash} ~ ${sql.raw(`'${SESSION_TOKEN_HASH_PATTERN}'`)}`),
+  ],
+);
+
+/** Admin sessions: 15 minutes idle, 4 hours in total, one live per account. */
+export const platformAdminSession = pgTable(
+  "platform_admin_session",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    platformAdminId: uuid("platform_admin_id").notNull().references(() => platformAdmin.id),
+    tokenHash: text("token_hash").notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+    idleExpiresAt: timestamp("idle_expires_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("platform_admin_session_hash_key").on(t.tokenHash),
+    uniqueIndex("platform_admin_session_live_key").on(t.platformAdminId).where(sql`${t.endedAt} is null`),
+    index("platform_admin_session_admin_idx").on(t.platformAdminId),
+    check("platform_admin_session_hash_check", sql`${t.tokenHash} ~ ${sql.raw(`'${SESSION_TOKEN_HASH_PATTERN}'`)}`),
+    check("platform_admin_session_expiry_check", sql`${t.idleExpiresAt} <= ${t.expiresAt}`),
+  ],
+);
+
+/**
+ * One password-and-code check (`sign_in`) or fresh code check (`step_up`), single use, 60 seconds. It counts as failed
+ * until `succeeded_at` is set. `platform_admin_id` is null when the account is unknown or cannot sign in.
+ */
+export const platformAdminAttempt = pgTable(
+  "platform_admin_attempt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    platformAdminId: uuid("platform_admin_id").references(() => platformAdmin.id),
+    kind: text("kind").$type<PlatformAdminAttemptKind>().notNull(),
+    sessionId: uuid("session_id").references(() => platformAdminSession.id),
+    emailHmac: bytea("email_hmac"),
+    ipKey: bytea("ip_key").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    succeededAt: timestamp("succeeded_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("platform_admin_attempt_email_idx").on(t.emailHmac, t.createdAt).where(sql`${t.emailHmac} is not null`),
+    index("platform_admin_attempt_ip_idx").on(t.ipKey, t.createdAt),
+    index("platform_admin_attempt_admin_idx").on(t.platformAdminId, t.createdAt),
+    index("platform_admin_attempt_session_idx").on(t.sessionId).where(sql`${t.sessionId} is not null`),
+    check("platform_admin_attempt_kind_check", sql`${t.kind} in (${inList(PLATFORM_ADMIN_ATTEMPT_KINDS)})`),
+    check(
+      "platform_admin_attempt_shape_check",
+      sql`(${t.kind} = 'step_up') = (${t.sessionId} is not null) and (${t.kind} = 'sign_in') = (${t.emailHmac} is not null)
+          and (${t.kind} = 'sign_in' or ${t.platformAdminId} is not null)`,
+    ),
+    check(
+      "platform_admin_attempt_digest_check",
+      sql`octet_length(${t.ipKey}) = ${sql.raw(String(AUTH_DIGEST_BYTES))} and (${t.emailHmac} is null or octet_length(${t.emailHmac}) = ${sql.raw(String(AUTH_DIGEST_BYTES))})`,
+    ),
+    check("platform_admin_attempt_used_check", sql`${t.succeededAt} is null or (${t.usedAt} is not null and ${t.platformAdminId} is not null)`),
+  ],
+);
+
+/** Append-only log of admin events that belong to no center. Never an email, IP address or typed text. */
+export const platformAdminEvent = pgTable(
+  "platform_admin_event",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    platformAdminId: uuid("platform_admin_id").references(() => platformAdmin.id),
+    event: text("event").$type<PlatformAdminEvent>().notNull(),
+    ipKey: bytea("ip_key"),
+    data: jsonb("data"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("platform_admin_event_admin_idx").on(t.platformAdminId, t.createdAt),
+    index("platform_admin_event_ip_idx").on(t.ipKey, t.event, t.createdAt).where(sql`${t.ipKey} is not null`),
+    check("platform_admin_event_event_check", sql`${t.event} in (${inList(PLATFORM_ADMIN_EVENTS)})`),
+    check("platform_admin_event_ip_key_check", sql`${t.ipKey} is null or octet_length(${t.ipKey}) = ${sql.raw(String(AUTH_DIGEST_BYTES))}`),
+  ],
+);
+
+/**
+ * One request of one support person for one visit to one center, and the visit itself (ADR 0027 §5). Written only by the
+ * definers of 0194; support_access_guard() allows only the steps of §5. Read by the center's owner. A lapsed request and
+ * a visit that ran out of time are not written: `ended_at` stays empty and the state follows from the times.
+ */
+export const supportAccess = pgTable(
+  "support_access",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenant.id, { onDelete: "cascade" }),
+    platformAdminId: uuid("platform_admin_id").notNull().references(() => platformAdmin.id),
+    /** Copy, so the center reads it without a right on platform_admin. */
+    supportCode: text("support_code").notNull(),
+    reasonCode: text("reason_code").$type<SupportReasonCode>().notNull(),
+    /** Free text: never logged, never in an audit entry or a notification. */
+    reasonText: text("reason_text").notNull(),
+    minutes: smallint("minutes").$type<SupportVisitMinutes>().notNull(),
+    requestExpiresAt: timestamp("request_expires_at", { withTimezone: true }).notNull(),
+    decision: text("decision").$type<SupportDecision>(),
+    decidedByUserId: uuid("decided_by_user_id"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** Not readable by iem_app. */
+    openedSessionId: uuid("opened_session_id").references(() => platformAdminSession.id),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    endReason: text("end_reason").$type<SupportEndReason>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("support_access_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "support_access_decided_by_fk",
+      columns: [t.tenantId, t.decidedByUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("support_access_tenant_created_idx").on(t.tenantId, t.createdAt.desc()),
+    index("support_access_tenant_decided_by_idx").on(t.tenantId, t.decidedByUserId).where(sql`${t.decidedByUserId} is not null`),
+    index("support_access_admin_created_idx").on(t.platformAdminId, t.createdAt.desc()),
+    index("support_access_opened_session_idx").on(t.openedSessionId).where(sql`${t.openedSessionId} is not null`),
+    check("support_access_reason_code_check", sql`${t.reasonCode} in (${inList(SUPPORT_REASON_CODES)})`),
+    check(
+      "support_access_reason_text_check",
+      sql`${t.reasonText} = btrim(${t.reasonText}) and char_length(${t.reasonText}) between ${sql.raw(String(SUPPORT_REASON_TEXT_MIN))} and ${sql.raw(String(SUPPORT_REASON_TEXT_MAX))}`,
+    ),
+    check("support_access_minutes_check", sql`${t.minutes} in (${sql.raw(SUPPORT_VISIT_MINUTES.join(", "))})`),
+    check("support_access_lapse_check", sql`extract(epoch from ${t.requestExpiresAt} - ${t.createdAt}) = 86400`),
+    check(
+      "support_access_decision_check",
+      sql`(${t.decision} is null or ${t.decision} in (${inList(SUPPORT_DECISIONS)}))
+          and (${t.decision} is null) = (${t.decidedByUserId} is null) and (${t.decision} is null) = (${t.decidedAt} is null)`,
+    ),
+    check(
+      "support_access_opened_check",
+      sql`(${t.openedAt} is null) = (${t.expiresAt} is null) and (${t.openedAt} is null) = (${t.openedSessionId} is null)
+          and (${t.openedAt} is null or (${t.decision} is not distinct from 'approved' and ${t.openedAt} < ${t.requestExpiresAt}
+               and extract(epoch from ${t.expiresAt} - ${t.openedAt}) = ${t.minutes} * 60))`,
+    ),
+    check(
+      "support_access_ended_check",
+      sql`(${t.endedAt} is null) = (${t.endReason} is null)
+          and (${t.endReason} is null or case
+            when ${t.endReason} = 'withdrawn' then ${t.openedAt} is null and ${t.decision} is distinct from 'declined'
+            when ${t.endReason} = 'approval_cancelled' then ${t.openedAt} is null and ${t.decision} is not distinct from 'approved'
+            when ${t.endReason} = 'account_closed' then ${t.decision} is distinct from 'declined'
+            when ${t.endReason} in ('support_ended', 'owner_ended', 'signed_out', 'session_replaced') then ${t.openedAt} is not null
+            else false end)`,
+    ),
+    // Nothing happens to a lapsed request or to a visit that ran out of time.
+    check(
+      "support_access_in_time_check",
+      sql`(${t.decidedAt} is null or ${t.decidedAt} < ${t.requestExpiresAt})
+          and (${t.endedAt} is null or ${t.endedAt} < coalesce(${t.expiresAt}, ${t.requestExpiresAt}))`,
+    ),
+  ],
+);
+
+/** One screen load of a visit; a read needs this row, committed by another transaction less than 30 seconds ago. */
+export const supportView = pgTable(
+  "support_view",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenant.id, { onDelete: "cascade" }),
+    supportAccessId: uuid("support_access_id").notNull(),
+    viewCode: text("view_code").$type<SupportViewCode>().notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull(),
+    /** The transaction that wrote the row. */
+    xact: xid8("xact").notNull(),
+  },
+  (t) => [
+    unique("support_view_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "support_view_access_fk",
+      columns: [t.tenantId, t.supportAccessId],
+      foreignColumns: [supportAccess.tenantId, supportAccess.id],
+    }).onDelete("cascade"),
+    index("support_view_tenant_access_idx").on(t.tenantId, t.supportAccessId, t.openedAt),
+    check("support_view_view_code_check", sql`${t.viewCode} in (${inList(SUPPORT_VIEW_CODES)})`),
   ],
 );

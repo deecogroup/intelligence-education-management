@@ -14,8 +14,8 @@ import { normalizeIp } from "@/lib/request/client-ip";
  * - `anonymous`: no one signed in (a failed attempt on an unknown account, pre-sign-in
  *   context). The database refuses an actor_user_id for every type but `user`.
  * - `system`: a background job acting for the center (0006 §4).
- * - `platform`: support staff acting inside the center (0006 §5). Not writable yet: the database
- *   refuses the entry from every login (drizzle/0185) until the support feature is built (ADR 0027).
+ * - `platform`: support staff acting inside the center (ADR 0027 §8). Never written from here: the database takes
+ *   these entries from the support login's own functions only (drizzle/0194) and refuses them from the app.
  */
 export type AuditActor =
   | { type: "user"; userId: string | null }

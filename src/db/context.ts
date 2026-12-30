@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { STAFF_ROLES, type StaffRole } from "./schema";
+import { SESSION_TOKEN_HASH_PATTERN, STAFF_ROLES, type StaffRole } from "./schema";
 
 /**
  * Who is asking (the actor), for which center, and where they may look. Built once per
@@ -15,9 +15,9 @@ import { STAFF_ROLES, type StaffRole } from "./schema";
  * - `system`: a background job acting for one center (pg-boss, ADR 0006 §4). No user, no role,
  *   every branch of the tenant. It does NOT reach credentials, sessions, codes or portal
  *   accounts. Build it with `withSystemActor()` (checks the tenant is active, loads branches).
- * - `platform`: support staff acting inside one center (ADR 0006 §5). Placeholder: the type
- *   exists so code can name it, but withTenant() refuses it and the database resolves it to no
- *   actor (drizzle/0185) until the support feature is built (ADR 0027).
+ * - `platform`: support staff reading one view of one center (ADR 0027 §6). The database knows this
+ *   actor on the `iem_support` login only (drizzle/0194). withTenant() still refuses the context:
+ *   the support pool comes with ADR 0027 §13, PR 6.
  *
  * There is no "no user" shape without an explicit actor type: a context with `userId: null`
  * must say whether it is `anonymous` or `system`, so a job can never run as a sign-in lookup.
@@ -29,12 +29,21 @@ type Base = { tenantId: string; branchIds: string[] };
 export type UserContext = Base & { actorType?: "user"; userId: string; role: StaffRole };
 export type AnonymousContext = Base & { actorType: "anonymous"; userId: null; role: null };
 export type SystemContext = Base & { actorType: "system"; userId: null; role: null };
+/**
+ * One view of an open support visit (ADR 0027 §11). The ids come from app_support_view_open(), in a transaction that
+ * is already committed. The database takes the branches from the visit's center and checks everything again.
+ */
 export type PlatformContext = Base & {
+  /** `branchIds` is always empty here. */
   actorType: "platform";
   userId: null;
   role: null;
-  /** Support person's id (not an app_user). Not stored anywhere yet (platform-admin issue). */
+  /** The support account's id (`platform_admin`), not an app_user. */
   platformAdminId: string;
+  supportAccessId: string;
+  supportViewId: string;
+  /** SHA-256 of the cookie token (64 hex characters), never the token. Never logged. */
+  adminSessionHash: string;
 };
 export type RequestContext = UserContext | AnonymousContext | SystemContext | PlatformContext;
 
@@ -62,7 +71,11 @@ const variants = z.discriminatedUnion("actorType", [
       actorType: z.literal("platform"),
       userId: z.null(),
       role: z.null(),
+      branchIds: z.array(z.uuid()).max(0, "a platform context has no branches"),
       platformAdminId: z.uuid(),
+      supportAccessId: z.uuid(),
+      supportViewId: z.uuid(),
+      adminSessionHash: z.string().regex(new RegExp(SESSION_TOKEN_HASH_PATTERN)),
     })
     .strict(),
 ]);
@@ -87,13 +100,13 @@ export function anonymousContext(tenantId: string): AnonymousContext {
 }
 
 /**
- * Transaction-local Postgres settings read by the RLS helper functions (drizzle/0001, 0185).
- * Throws for a malformed context and for the `platform` placeholder.
+ * Transaction-local Postgres settings read by the RLS helper functions (drizzle/0001, 0194).
+ * Throws for a malformed context and for `platform`, which needs the support pool.
  */
 export function contextSettings(ctx: RequestContext): Record<string, string> {
   const c = requestContextSchema.parse(ctx);
   if (c.actorType === "platform") {
-    throw new Error("platform support contexts are not available yet (ADR 0006 §5)");
+    throw new Error("platform support contexts are not available yet (ADR 0027 §13)");
   }
   return {
     "app.tenant_id": c.tenantId,

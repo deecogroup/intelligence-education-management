@@ -1,9 +1,9 @@
 # 0027 – Platform support access to a center
 
-**Status:** Proposed (architect, issue #185). Only the owner can change this to Accepted. Nothing
-is built until the open questions in §10 are answered and the demo screens in §12 are approved,
-except the parts listed in §13. The owner has answered two of them (2026-12-30): **the center's owner
-approves each visit before it starts, with no emergency bypass**, and **support sees no personal data**.
+**Status:** Proposed (architect, issue #185). Only the owner can change this to Accepted. The product owner
+decided on 2026-12-30: **the center's owner approves each visit before it starts, with no emergency bypass**;
+**support sees no personal data**; and approved the demo screens of §12. The other questions of §10 are open
+and are built with their restrictive defaults. The order of work is in §13.
 
 ## Context
 
@@ -63,7 +63,7 @@ Option 3, option 2 and TOTP.
 | `iem_app` | Reads `support_access` of its own center (center owner only); decides, cancels and ends it through three functions. No right on any `platform_admin*` table, no `EXECUTE` on support functions |
 | `iem_owner` | Owns the functions. The operator script (§2) runs with it |
 
-- **The actor is pinned to the login role.** Since `0185` nobody is `platform`; PR 5 opens it for the
+- **The actor is pinned to the login role.** `0185` closed `platform` for everybody; `0194` opened it for the
   support login alone. `app_current_actor_type()` then returns `platform` only when
   `session_user = 'iem_support'`, and for that role never anything else. `session_user` does not
   change inside a `SECURITY DEFINER` function, so support cannot pose as an owner, the system or a
@@ -82,6 +82,7 @@ Option 3, option 2 and TOTP.
 - `create` prints a one-time setup link (32 random bytes, only the SHA-256 stored, 30 minutes). On
   that page the person sets a password and registers the second factor; the account becomes active
   only when a first code is correct.
+- **Disabled is final:** `reset` refuses a disabled account. Someone who returns gets a new account.
 - `disable`, `reset` and a lock (§4) end the person's sessions, setup links, open requests and visits in
   the same transaction, with the audit entries of §8. Accounts are never deleted, because audit
   entries point at them.
@@ -121,10 +122,19 @@ Option 3, option 2 and TOTP.
   new sign-in ends the person's earlier session. Checked **inside every database function**, not only
   by the app.
 - Limits: 5 failed attempts in 15 minutes per typed email and per IP bucket; code checks at opening are
-  counted apart, per account. After 10 failures in a row the account is locked until an operator unlocks
-  it; the sign-in screen does not show this (§3). An attempt counts as failed when it starts, and success
-  clears only that attempt, so aborting a request gains nothing and a sign-in by the real person does not
-  show in the count. Someone could lock support out on purpose; that hurts no center and is accepted.
+  counted apart, per account. An attempt counts as failed when it starts, and success clears only that
+  attempt, so aborting a request gains nothing and a sign-in by the real person does not show in the count.
+- **Lock:** after 10 failures in a row the account is locked until an operator unlocks it; the sign-in screen
+  does not show this (§3). Failed sign-ins and failed code checks at opening share this one count.
+  - **A successful sign-in sets the count back to 0.** It proves password and code. A right code at opening only
+    takes its own count back. The 15-minute counts are never reset by a success.
+  - **A lock ends everything at once**, not only new sign-ins: session, setup link, open requests and a
+    running visit, with the entries of §8. Ten failures in a row may mean that someone is guessing, and has perhaps
+    seen the password; a session that is already open cannot be told apart from theirs. Ending too much costs a new
+    request; ending too little leaves a stranger inside a center.
+  - The price: someone who knows a support email can end that person's visit by failing on purpose (it takes over
+    15 minutes, because of the limits above). That hurts no center, is visible in `platform_admin_event`, and is
+    accepted.
 - Cookie `__Host-iem_admin_session`: `HttpOnly; Secure; SameSite=Strict; Path=/`, no `Domain`, no
   lifetime (session cookie). It is never sent to a center host, and center cookies never reach `admin`.
 - `parseTenantHost` gains `{ kind: "admin" }`, only while the feature is on. On that host only
@@ -220,6 +230,14 @@ No other row of a center is written.
   Someone holding the support login could use them to slow the app down, not to read or change data.
   The role gets a low connection limit, and `NOLOGIN` (Rollback) stops it. Temporary tables are already
   revoked.
+- **Other databases on the same server.** All of the above holds for this database only. A login role belongs to
+  the whole server, and `PUBLIC` may by default connect to every other database there (also `postgres` and
+  `template1`), create temporary tables and write large objects in it. In development that is harmless. **Before
+  `iem_support` gets a password anywhere else**, the administrator must limit it to this database: take `CONNECT`
+  from `PUBLIC` on every other database (and grant it to the roles that need it), or admit `iem_support` for this
+  database only in `pg_hba.conf`. Then check it: a connection to each other database must be refused. A database
+  created later is open again, so the check belongs in the runbook (PR 6). Where neither is possible, the role
+  gets a server of its own or no password.
 - If a hosting provider allows no such revoke, large objects may become an accepted exception only
   through an amendment of this record.
 
@@ -257,8 +275,8 @@ entity `support_access`:
 | `support.approved`, `support.declined` | The owner decides (actor = that user) | – |
 | `support.approval_cancelled` | The owner takes the approval back before the visit is opened (actor = that user) | – |
 | `support.opened` | The visit starts | `expiresAt` |
-| `support.viewed` | **Every** screen load, not merged | view code |
-| `support.refused` | A known visit was used when ended, expired or for an unknown view | view code, `refusal` |
+| `support.viewed` | **Every** screen load, not merged | `view` |
+| `support.refused` | A known visit was used when not open, ended, expired, of a suspended center or for an unknown view | `view` (null if unknown), `refusal` |
 | `support.ended` | Ended before its time by support, sign-out, a new sign-in, an operator action or the owner (actor = who ended it; `system` for an operator action; the support account itself for a lock) | `endReason` |
 
 - **Not recorded:** a request lapsing and a visit running out of time (§5). The audit viewer shows the end
@@ -266,8 +284,7 @@ entity `support_access`:
 - The written reason stays in `support_access`; the audit entry has its id only, because free text may
   contain personal data. The form asks not to name people. It is never logged.
 - `CHECK`: `platform_admin_id` only with `platform`; required for new rows by the insert policy, which
-  also lets only `iem_support` sessions write `platform` entries (PR 5 replaces `0185`'s policy, which
-  refuses them from everyone). Refusals are returned as an outcome,
+  also lets only `iem_support` sessions write `platform` entries, and them nothing else (`0194`). Refusals are returned as an outcome,
   not raised, so that their audit entry is not rolled back.
 - New audit category `support`: read by the owner only, not by other staff.
 - Events without a center (sign-in, failure, lock, account changes, center lookup) go to the
@@ -347,12 +364,12 @@ entity `support_access`:
 | `platform_admin_attempt` | `platform_admin_id` (null when the account is unknown or cannot sign in), `kind` (`sign_in`, `step_up`), `session_id` (`CHECK`: set exactly for `step_up`), `email_hmac` (`sign_in` only), `ip_key`, `expires_at` (60 seconds), `used_at`, `succeeded_at` |
 | `platform_admin_event` | `platform_admin_id`, `event` (closed list), `ip_key`, `data`; append-only |
 | `support_access` | `tenant_id`, `platform_admin_id`, `support_code` (copy), `reason_code` (closed list below), `reason_text`, `minutes`, `request_expires_at`, `decision`, `decided_by_user_id`, `decided_at`, `opened_session_id`, `opened_at`, `expires_at`, `ended_at`, `end_reason` (closed list below) |
-| `support_view` | `tenant_id`, `support_access_id`, `view_code` (closed list), `opened_at`, `xact` (`xid8`) |
+| `support_view` | `tenant_id`, `support_access_id`, `view_code` (closed list), `opened_at` (instead of `created_at`), `xact` (`xid8`) |
 
 **Closed lists** (`CHECK`):
 
-- `reason_code`: `delivery`, `import`, `setup`, `other`. **To be confirmed by the product owner**
-  (question 10) before the migration. Vietnamese labels: glossary, `supportReason`. The category informs
+- `reason_code`: `delivery`, `import`, `setup`, `other`. Built as the default of question 10, still open; another
+  list needs a small migration. Vietnamese labels: glossary, `supportReason`. The category informs
   the owner only; it never changes what support can see.
 - `decision`: `approved`, `declined`.
 - `end_reason`: `withdrawn`, `approval_cancelled` (before opening); `support_ended`, `owner_ended`,
@@ -368,10 +385,11 @@ by `tenant_id`, a guard trigger that allows only the transitions of §5. `iem_ap
 `platform_admin_id` (FK, no cascade) and the §8 actions.
 
 **Functions for `iem_support`** (`SECURITY DEFINER`, pinned `search_path`; the session hash comes from
-`app.admin_session_hash`; `*` = also before sign-in)
+`app.admin_session_hash`; `*` = also before sign-in). Every outcome is listed in
+`src/features/support-access/types.ts`; `no_session` is one of them wherever a session is needed.
 
 ```
-app_admin_setup_check(token_hash)*                                         -> outcome
+app_admin_setup_check(token_hash)*                     -> outcome (ok | invalid), admin_id, email, expires_at
 app_admin_setup_complete(token_hash, password_hash, totp_secret, step)*    -> outcome
 app_admin_sign_in_begin(email, email_hmac, ip_key)*    -> attempt_id, outcome (ok | too_many_attempts), admin_id, password_hash, totp_secret
 app_admin_sign_in_finish(attempt_id, verified, step, token_hash)*          -> outcome (ok | refused)
@@ -388,13 +406,20 @@ app_support_view_open(id, view_code)                                       -> ou
 app_support_read_overview() | _delivery() | _imports()   STABLE, read-only -> fixed columns
 ```
 
+**Functions for the operator script** (login `iem_owner` only, granted to nobody): `app_admin_account_create(email,
+support_code, setup_token_hash)`, `_reset(id, setup_token_hash)`, `_unlock(id)`, `_disable(id)`. They exist because
+one transaction must end the account's requests and visits in each center and write that center's entry.
+
 **Functions for `iem_app`** (the center's owner only, 42501 otherwise):
 `app_support_access_decide(id, decision)`, `app_support_access_cancel_approval(id)` (approved and not
-opened), `app_support_access_end(id)` (opened).
+opened), `app_support_access_end(id)` (opened). Each returns `ok`, `not_found` or `not_possible`. The state of a row comes from
+`app_support_access_state(...)`, so app and database agree on "lapsed" and "expired".
+
+A step is accepted at most two steps from the database's clock: one of drift, one between the two servers.
 
 The read functions need narrow `TO iem_owner` changes for the `platform` actor on
-`active_student_count`, `message`, `staff_message` and `import_job` (never payment imports). The
-`iem_app` policies of those tables stay as they are.
+`active_student_count`, `message`, `staff_message` and `import_job` (never payment imports), done in `0194`. The
+`iem_app` rules of those tables stay as they are.
 
 **Context type** (`src/db/context.ts`)
 
@@ -404,7 +429,7 @@ export type PlatformContext = {
   tenantId: string;
   userId: null;
   role: null;
-  branchIds: [];              // the database loads them from the visit's center
+  branchIds: string[];        // always empty; the database loads them from the visit's center
   platformAdminId: string;
   supportAccessId: string;
   supportViewId: string;
@@ -475,7 +500,7 @@ writes no entry. Center staff who are not the owner get an audited 403 on the se
 
 ### 12. Demo screens for the owner's approval
 
-Static design pages with fake data (`DESIGN_ONLY_PAGES`, `/design/185/...`), at 375 px and 1280 px:
+**Approved by the product owner on 2026-12-30.** Static design pages with fake data (`DESIGN_ONLY_PAGES`, `/design/185/...`), at 375 px and 1280 px:
 
 1. Admin sign-in, with the general error and the "too many attempts" state (never "locked", §3).
 2. First-time setup: password and second factor.
@@ -497,8 +522,8 @@ Static design pages with fake data (`DESIGN_ONLY_PAGES`, `/design/185/...`), at 
 | 2 | architect | Done: migration `0185_platform_actor_closed`. `platform` is no actor and no login writes a `platform` audit entry; tests that simulated the actor changed with it (needed whatever the answers are) | Yes |
 | 3 | ux-content | Demo screens of §12, glossary terms | Yes |
 | 4 | platform-engineer | `iem_support` in bootstrap, CI and compose, with the large-object revoke and its check (§6); TOTP and secret encryption as plain tested functions. No route, no use | Yes |
-| 5 | architect | Migration: tables, functions, audit actions, and the `platform` actor and entries for `iem_support` only (questions 1 and 3 are decided; needs 2, 4 to 6, 9 and 10) | No |
-| 6 | platform-engineer | Admin host, sign-in, setup, operator script, runbook | No |
+| 5 | architect | Done: migration `0194_support_access`: tables, functions, audit actions, the `platform` actor and entries for `iem_support` only, contract types, tests 1 to 7 and 9 of "Required tests" at database level. Open questions use their defaults | No |
+| 6 | platform-engineer | Flag, admin host, support pool in `withTenant`, sign-in, setup, operator script, runbook (with the check of the server's other databases, §6) | No |
 | 7 | fullstack-builder | Center side: notification, approval, settings page | No |
 | 8 | fullstack-builder | Admin side: request, visit, three views | No |
 | 9 | qa | Remaining isolation, leak and Playwright tests; flag on in staging only after they pass | No |
@@ -532,3 +557,6 @@ Static design pages with fake data (`DESIGN_ONLY_PAGES`, `/design/185/...`), at 
   large-object revoke were tried out on a local PostgreSQL 16.
 - 2026-12-30: PR 4 of §13 done: the `iem_support` role in bootstrap, CI and compose with the large-object
   revoke and check, and the unused TOTP and secret encryption functions in `src/lib/auth/admin/`.
+- 2026-12-30: The product owner approved the demo screens; the open questions are built with their defaults.
+  PR 5 of §13 done: `0194_support_access`. Settled before it: a lock ends running visits, a successful sign-in resets
+  the count of failures in a row (§4), and what must be limited on the server before the role gets a password (§6).

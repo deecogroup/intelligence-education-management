@@ -165,6 +165,16 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "discount_request.declined",
         "discount_request.withdrawn",
         "discount_request.closed",
+        // 0194 (#185): platform support access; the owner only.
+        "support.requested",
+        "support.withdrawn",
+        "support.approved",
+        "support.declined",
+        "support.approval_cancelled",
+        "support.opened",
+        "support.viewed",
+        "support.refused",
+        "support.ended",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();

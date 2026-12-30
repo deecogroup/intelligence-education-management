@@ -1263,6 +1263,15 @@ describe("SECURITY DEFINER inventory", () => {
       // own row security on student; it opens or completes the parent's conversation. Returns ids and an outcome.
       "app_absence_review_record(p_conversation_id uuid, p_version integer, p_guardian_id uuid, p_message_ids uuid[], p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_active_tenant_ids()",
+      // 0194 (#185, ADR 0027 §11): the support login only (session_user is checked too). Sign-in, second factor and
+      // session of a support account; hashes and the encrypted secret only for an account that can sign in.
+      "app_admin_session_touch()",
+      "app_admin_setup_check(p_token_hash text)",
+      "app_admin_setup_complete(p_token_hash text, p_password_hash text, p_totp_secret text, p_step bigint)",
+      "app_admin_sign_in_begin(p_email text, p_email_hmac bytea, p_ip_key bytea)",
+      "app_admin_sign_in_finish(p_attempt_id uuid, p_verified boolean, p_step bigint, p_token_hash text)",
+      "app_admin_sign_out()",
+      "app_admin_step_up_begin(p_ip_key bytea)",
       "app_analyze_import_tables()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
       // 0116 (#173 AC1): a class test sheet's roster on the test day with each result, for a
@@ -1564,6 +1573,21 @@ describe("SECURITY DEFINER inventory", () => {
       // branch who can read it (teacher_availability_reader, marker on for that query only); a
       // flag "at the session's branch" instead of the branch; times, weekdays and dates only.
       "app_substitute_availability(p_class_session_id uuid, p_teacher_ids uuid[])",
+      // 0194 (#185): the first three for the active owner of the center (42501 for anyone else); the rest for the support
+      // login only: its own requests and visits, and three views with figures, codes and states, never personal data.
+      "app_support_access_cancel_approval(p_id uuid)",
+      "app_support_access_decide(p_id uuid, p_decision text)",
+      "app_support_access_end(p_id uuid)",
+      "app_support_center_find(p_subdomain text)",
+      "app_support_read_delivery()",
+      "app_support_read_imports()",
+      "app_support_read_overview()",
+      "app_support_request_create(p_tenant_id uuid, p_reason_code text, p_reason_text text, p_minutes integer)",
+      "app_support_request_list()",
+      "app_support_request_withdraw(p_id uuid)",
+      "app_support_view_open(p_id uuid, p_view_code text)",
+      "app_support_visit_end(p_id uuid)",
+      "app_support_visit_open(p_id uuid, p_attempt_id uuid, p_verified boolean, p_step bigint)",
       // 0105 (#103): the teacher's `available` ranges at the other branches, for the cross-branch
       // overlap and travel-buffer check of a save; only for app_can_write_availability(teacher,
       // branch) callers (teacher_availability_reader, marker on for that query only); a branch the

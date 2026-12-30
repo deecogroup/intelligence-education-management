@@ -10,6 +10,7 @@ import { anonymousContext, type RequestContext, type SystemContext } from "@/db/
 import { listActiveTenantIds } from "@/db/platform";
 import { TenantNotActiveError, setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { audit, writeAudit } from "@/lib/audit";
+import { NO_APP_ACCESS } from "./catalog";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
@@ -329,7 +330,9 @@ describe("a job running in one tenant (ADR 0006 §6.6)", () => {
             where table_schema = 'public' and column_name = 'tenant_id' and table_name <> 'tenant_domain'
             order by table_name`,
       )
-    ).map((r) => r.table_name);
+    )
+      .map((r) => r.table_name)
+      .filter((t) => !NO_APP_ACCESS.includes(t));
     const r = await withSystemActor(
       A.id,
       async (tx, c) => {

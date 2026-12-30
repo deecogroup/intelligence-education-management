@@ -60,6 +60,9 @@ import {
   STUDENT_STATUSES,
   TRANSFER_KINDS,
   LEDGER_STATUS_FILTERS,
+  SUPPORT_END_REASONS,
+  SUPPORT_REASON_CODES,
+  SUPPORT_VIEW_CODES,
 } from "@/db/schema";
 import { SETTING_KEYS } from "@/lib/settings/registry";
 import {
@@ -89,6 +92,7 @@ import {
   OVERDUE_OVERRIDE_REASON_CODES,
   SIGN_IN_FAILURE_REASONS,
   SIGN_IN_METHODS,
+  SUPPORT_REFUSALS,
   TRIAL_CONFIRMATION_OUTCOMES,
   AUDIT_ACTIONS,
   type AuditAction,
@@ -2045,6 +2049,20 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Later replies closed with it. */
     laterCount: COUNT,
   },
+  // Platform support access (0194, #185): codes and times only. The database functions write these entries.
+  "support.requested": { reasonCode: z.enum(SUPPORT_REASON_CODES), minutes: COUNT },
+  "support.withdrawn": { endReason: z.enum(SUPPORT_END_REASONS) },
+  "support.approved": {},
+  "support.declined": {},
+  "support.approval_cancelled": {},
+  "support.opened": { expiresAt: z.iso.datetime() },
+  "support.viewed": { view: z.enum(SUPPORT_VIEW_CODES) },
+  "support.refused": {
+    /** Null: a screen that does not exist (the code asked for is not stored). */
+    view: z.enum(SUPPORT_VIEW_CODES).nullable(),
+    refusal: z.enum(SUPPORT_REFUSALS),
+  },
+  "support.ended": { endReason: z.enum(SUPPORT_END_REASONS) },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

@@ -164,6 +164,7 @@ export function canReadAuditFamily(ctx: PermissionContext, family: AuditRestrict
     case "commission":
       return can(ctx, "read", "commission", branchId);
     case "promotion":
+    case "support": // Migration 0194: platform support access is between the owner and the platform.
       return ctx.role === "owner";
     case "discount":
       // Migration 0151: the discount request readers of the branch, without sales (who read only

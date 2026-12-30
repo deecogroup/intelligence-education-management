@@ -282,6 +282,8 @@ describe("sibling discount follows the order of enrolment (migration 0172, #112 
         const f = await enrolmentOrderPair(tx);
         const sib = await promotion(tx, "sibling");
         await tx.execute(sql.raw(ROLLBACK_0172));
+        // Today's audit writer names this column of 0194, which is rolled back too.
+        await tx.execute(sql`alter table audit_log add column platform_admin_id uuid`);
         // Old rule (course start first): Y ranks first, X is the second child and is offered the discount.
         const old = await quotePrice({ tx }, ctx("owner"), { studentId: f.x, courseId: COURSE.id });
         expect(old.ok && old.data.autoSelectedIds).toEqual([sib]);
@@ -296,6 +298,7 @@ describe("sibling discount follows the order of enrolment (migration 0172, #112 
         expect(before.discount).toHaveLength(1);
         expect(before.discount[0]).toMatchObject({ promotion_id: sib, condition_enrolment_id: f.ey });
 
+        await tx.execute(sql`alter table audit_log drop column platform_admin_id`);
         await tx.execute(sql.raw(REAPPLY_0172));
         expect(await recorded()).toEqual(before);
         const fresh = await quotePrice({ tx }, ctx("owner"), { studentId: f.x, courseId: COURSE.id });

@@ -570,7 +570,7 @@ describe("rollback of 0097 (drizzle/down/0097_pay_statement_approve.sql)", () =>
   });
 
   it("drops the approve function, restores 0087's guard, 0096's list and 0093's category; the up file restores them; older chains roll 0097 back first", async () => {
-    const out = await ownerRolledBack(async (tx) => {
+    const first = await ownerRolledBack(async (tx) => {
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await insertEntry(tx);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
@@ -585,8 +585,12 @@ describe("rollback of 0097 (drizzle/down/0097_pay_statement_approve.sql)", () =>
       await tx.unsafe(REAPPLY_0099);
       const up = await state(tx);
       await tx.unsafe(ROLLBACK_0097);
-      const again = await state(tx);
-      await tx.unsafe(REAPPLY_0097);
+      return { before, down, guard0087, up, again: await state(tx) };
+    });
+    if (first instanceof Error) throw first;
+    // A second transaction: every table a chain creates or drops keeps its locks until the end, and all chains in one
+    // transaction exceed the server's default lock table.
+    const second = await ownerRolledBack(async (tx) => {
       await tx.unsafe(ROLLBACK_0096);
       const at0094 = await state(tx);
       await tx.unsafe(REAPPLY_0096);
@@ -601,9 +605,10 @@ describe("rollback of 0097 (drizzle/down/0097_pay_statement_approve.sql)", () =>
       await tx.unsafe(ROLLBACK_0087);
       const at0086 = await state(tx);
       await tx.unsafe(REAPPLY_0087);
-      return { before, down, guard0087, up, again, at0094, at0093, at0092, at0086, last: await state(tx) };
+      return { at0094, at0093, at0092, at0086, last: await state(tx) };
     });
-    if (out instanceof Error) throw out;
+    if (second instanceof Error) throw second;
+    const out = { ...first, ...second };
     expect(out.before).toMatchObject({ fns: 1, cat: "pay", built: "pay" });
     expect(out.before.actions).toContain("'pay_statement.exported'");
     expect(out.down).toMatchObject({ fns: 0, cat: null, built: "pay", guard: out.guard0087 });

@@ -552,7 +552,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 
 ### Platform support access (#185, ADR 0027)
 
-Proposed with the design pages `/design/185/`; the product owner has not yet approved the screens.
+From the design pages `/design/185/`, approved by the product owner on 2026-12-30.
 
 | Code key | Vietnamese | Avoid | Notes |
 |---|---|---|---|

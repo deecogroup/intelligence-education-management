@@ -1,12 +1,13 @@
-// No login acts as platform support or writes a support audit entry (issue #185, migration 0185;
-// ADR 0027): the app role with app.actor_type = 'platform' is no actor, writes no setting, and
-// `platform` audit entries are refused in every context, for the owner role (SECURITY DEFINER
-// functions) too. Every case runs in one transaction that is rolled back.
+// Neither the web app's login nor the owner's acts as platform support or writes a support audit entry (issue #185,
+// migrations 0185 and 0194; ADR 0027): with app.actor_type = 'platform' they are no actor, write no setting, and
+// `platform` audit entries are refused in every context. The support login is `platform` or nobody. Every case runs in
+// one transaction that is rolled back.
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0185, REAPPLY_0185, ROLLBACK_0185 } from "./rollback-0185";
 import { REAPPLY_0184, ROLLBACK_0184 } from "./rollback-0184";
+import { connect, NO_SUPPORT_LOGIN } from "./support-access-helpers";
 
 const [A] = SEED_TENANTS;
 const ownerUser = A.users.find((u) => u.role === "owner")!;
@@ -62,7 +63,7 @@ const addSetting = (q: Q) => q`insert into tenant_setting (tenant_id, key, value
 const addEntry = (q: Q, actorType: string) =>
   q`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, ${actorType}, 'permission.denied', 'tenant')`;
 
-describe("platform support is no actor (0185)", () => {
+describe("platform support is an actor on its own login only (0185, 0194)", () => {
   it("app.actor_type = 'platform' resolves to no actor on the app and the owner login; the others resolve as before", async () => {
     for (const db of [app, owner]) {
       const got = await rolledBack(db, async (q) => {
@@ -104,8 +105,29 @@ describe("platform support is no actor (0185)", () => {
         r.other = await attempt(q, (sp) => addEntry(sp, "system"));
         return r;
       });
-      const refused = expect.stringMatching(/^42501 .*audit_log_no_platform_insert/);
+      const refused = expect.stringMatching(/^42501 .*audit_log_platform_insert/);
       expect(got).toEqual({ platform: refused, user: refused, system: refused, anonymous: refused, other: "ok" });
+    }
+  });
+
+  it.skipIf(NO_SUPPORT_LOGIN)("the support login is platform or no actor, whatever it sets", async () => {
+    const support = connect("support", 1);
+    // It may not call the helpers itself; lent for this test only.
+    const helpers = "app_current_actor_type(), app_current_user_id(), app_current_role(), app_current_branch_ids()";
+    await owner.unsafe(`grant execute on function ${helpers} to iem_support`);
+    try {
+      const got = await rolledBack(support, async (q) => {
+        const r: Record<string, string | null> = {};
+        for (const name of CONTEXT_NAMES) {
+          await as(q, name);
+          r[name] = await actorOf(q);
+        }
+        return r;
+      });
+      expect(got).toEqual({ platform: "platform", user: null, system: null, anonymous: null });
+    } finally {
+      await owner.unsafe(`revoke execute on function ${helpers} from iem_support`);
+      await support.end({ timeout: 5 });
     }
   });
 
