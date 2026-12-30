@@ -37,7 +37,7 @@ describe("import of teachers, rooms and classes design pages (#177)", () => {
     const hr = pages[`${IMPORT_SCHEDULE_DEMO_DIR}/upload-hr.html`];
     expect(hr).toContain("<option selected>Giáo viên</option>");
     expect(hr).not.toContain("Phòng học</option>");
-    expect(pages[`${IMPORT_SCHEDULE_DEMO_DIR}/classes-schedule-fix.html`]).toContain("T2 đến T6 18:00-19:30");
+    expect(pages[`${IMPORT_SCHEDULE_DEMO_DIR}/classes-schedule-fix.html`]).toContain("T6-T2 18:00-19:30");
   });
 
   it("the sales clash page says who can continue; the owner page asks for a reason", () => {
