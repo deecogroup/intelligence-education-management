@@ -2,11 +2,11 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 import { COLOR_CLASS, type ChartColor } from "./chart-style";
-import { columnCentre, niceMax, topPercent } from "./scale";
+import { columnCentre, signedAxis, topPercent } from "./scale";
 
 // Server-rendered line (and optional area) trend chart for dashboards (docs/design/report-dashboards.md section 4;
 // needs the amendment to ADR 0014 that allows line charts). One unit per chart, at most three series, light
-// gridlines, round axis ticks starting at zero, the current month highlighted by a band and a word.
+// gridlines, round axis ticks starting at zero (a negative value adds round ticks below zero, a visible zero line and an area down to that line), the current month highlighted by a band and a word.
 // No chart library and no client JavaScript: lines are an SVG stretched over the plot (non-scaling strokes), markers
 // and axis labels are HTML, so text never distorts. Series are told apart by colour AND by line style AND by marker
 // shape (greyscale-safe). Drill-down: each month label under the plot is one real link (touch target 2.75rem on a phone)
@@ -53,8 +53,8 @@ const TICKS = 5;
 export const MAX_TREND_SERIES = 3;
 
 /** Path points of one series in the 0..100 plot space: x centred on its month's column, y measured from the top. */
-export function linePoints(values: readonly number[], max: number): { x: number; y: number }[] {
-  return values.map((v, i) => ({ x: columnCentre(i, values.length), y: topPercent(v, max) }));
+export function linePoints(values: readonly number[], max: number, min = 0): { x: number; y: number }[] {
+  return values.map((v, i) => ({ x: columnCentre(i, values.length), y: topPercent(v, max, min) }));
 }
 
 /**
@@ -62,7 +62,7 @@ export function linePoints(values: readonly number[], max: number): { x: number;
  * series that did not exist yet) breaks the line instead of drawing it through zero (reports.md section 2: no target
  * cell, not a zero). Each run keeps its points in the 0..100 plot space.
  */
-export function lineSegments(values: readonly (number | null)[], max: number): { x: number; y: number }[][] {
+export function lineSegments(values: readonly (number | null)[], max: number, min = 0): { x: number; y: number }[][] {
   const out: { x: number; y: number }[][] = [];
   let run: { x: number; y: number }[] = [];
   values.forEach((v, i) => {
@@ -71,7 +71,7 @@ export function lineSegments(values: readonly (number | null)[], max: number): {
       run = [];
       return;
     }
-    run.push({ x: columnCentre(i, values.length), y: topPercent(v, max) });
+    run.push({ x: columnCentre(i, values.length), y: topPercent(v, max, min) });
   });
   if (run.length > 0) out.push(run);
   return out;
@@ -154,8 +154,14 @@ export function TrendLine({
 }) {
   const shown = series.slice(0, MAX_TREND_SERIES);
   const valueOf = (g: TrendLineGroup, key: string) => g.points.find((p) => p.seriesKey === key)?.value ?? null;
-  const max = niceMax(Math.max(0, ...groups.flatMap((g) => g.points.filter((p) => shown.some((s) => s.key === p.seriesKey)).map((p) => p.value))));
-  const ticks = axisTicks(max);
+  const axis = signedAxis(groups.flatMap((g) => g.points.filter((p) => shown.some((s) => s.key === p.seriesKey)).map((p) => p.value)));
+  const max = axis.hi;
+  const min = axis.lo;
+  const below = min < 0;
+  // Ticks from the top down with their position from the top of the plot. Without a negative value this is exactly the classic axis.
+  const ticks = below ? [...axis.ticks].reverse() : axisTicks(max);
+  const tickTop = (t: number, i: number) => (below ? topPercent(t, max, min) : (i * 100) / TICKS);
+  const zeroTop = topPercent(0, max, min);
   const n = groups.length;
   return (
     <figure className="min-w-0" data-testid={testId}>
@@ -170,28 +176,34 @@ export function TrendLine({
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1 sm:gap-x-2">
         <div className="relative h-48 w-11 sm:w-14 lg:h-64 lg:w-16" aria-hidden>
           {ticks.map((t, i) => (
-            <span key={i} className="absolute right-0 -translate-y-1/2 text-[11px] leading-none whitespace-nowrap text-muted-foreground tabular-nums" style={{ top: `${(i * 100) / TICKS}%` }}>
+            <span key={i} className="absolute right-0 -translate-y-1/2 text-[11px] leading-none whitespace-nowrap text-muted-foreground tabular-nums" style={{ top: `${tickTop(t, i)}%` }}>
               {axisText(t)}
             </span>
           ))}
         </div>
         <div className="relative h-48 lg:h-64" data-testid={`${testId}-plot`}>
-          {ticks.map((_, i) => (
-            <span key={i} aria-hidden className={cn("absolute inset-x-0 border-t", i === TICKS ? "border-border" : "border-border/60")} style={{ top: `${(i * 100) / TICKS}%` }} />
+          {ticks.map((t, i) => (
+            <span
+              key={i}
+              aria-hidden
+              data-zero-line={below && t === 0 ? "true" : undefined}
+              className={cn("absolute inset-x-0 border-t", below ? (t === 0 ? "border-foreground/60" : "border-border/60") : i === TICKS ? "border-border" : "border-border/60")}
+              style={{ top: `${tickTop(t, i)}%` }}
+            />
           ))}
           {groups.map((g, i) =>
             g.current ? <span key={g.key} aria-hidden data-testid={`${testId}-current`} className="absolute inset-y-0 rounded-md bg-primary-text/8" style={{ left: `${(i * 100) / n}%`, width: `${100 / n}%` }} /> : null,
           )}
           <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
             {shown.map((s) => {
-              const segments = lineSegments(groups.map((g) => valueOf(g, s.key)), max).filter((pts) => pts.length > 1);
+              const segments = lineSegments(groups.map((g) => valueOf(g, s.key)), max, min).filter((pts) => pts.length > 1);
               return (
                 <g key={s.key}>
                   {segments.map((pts) => {
                     const line = pts.map((p) => `${p.x},${p.y}`).join(" ");
                     return (
                       <g key={`${pts[0].x}`}>
-                        {s.area ? <polygon points={`${pts[0].x},100 ${line} ${pts[pts.length - 1].x},100`} className={FILL_CLASS[s.color]} opacity={0.07} /> : null}
+                        {s.area ? <polygon points={`${pts[0].x},${zeroTop} ${line} ${pts[pts.length - 1].x},${zeroTop}`} className={FILL_CLASS[s.color]} opacity={0.07} /> : null}
                         <polyline points={line} fill="none" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={DASH[s.line]} vectorEffect="non-scaling-stroke" className={STROKE_CLASS[s.color]} data-series={s.key} />
                       </g>
                     );
@@ -204,7 +216,7 @@ export function TrendLine({
             groups.map((g, i) => {
               const p = g.points.find((x) => x.seriesKey === s.key);
               if (!p) return null;
-              const style: CSSProperties = { left: `${columnCentre(i, n)}%`, top: `${topPercent(p.value, max)}%` };
+              const style: CSSProperties = { left: `${columnCentre(i, n)}%`, top: `${topPercent(p.value, max, min)}%` };
               return (
                 <span key={`${s.key}-${g.key}`} aria-hidden className="absolute -translate-x-1/2 -translate-y-1/2" style={style} data-testid={`${testId}-point-${s.key}-${g.key}`}>
                   <span className={cn("block size-2.5 border-2", MARKER_CLASS[s.marker], p.provisional ? "border-dashed border-foreground bg-card" : cn("border-card", COLOR_CLASS[s.color]))} />
@@ -214,7 +226,7 @@ export function TrendLine({
           )}
           {groups.flatMap((g) => (g.current ? [g] : [])).map((g) => {
             const i = groups.indexOf(g);
-            const tops = stackValueTops(shown.flatMap((o) => { const q = g.points.find((x) => x.seriesKey === o.key); return q ? [{ key: o.key, top: topPercent(q.value, max) }] : []; }));
+            const tops = stackValueTops(shown.flatMap((o) => { const q = g.points.find((x) => x.seriesKey === o.key); return q ? [{ key: o.key, top: topPercent(q.value, max, min) }] : []; }));
             return shown.map((s) => {
               const p = g.points.find((x) => x.seriesKey === s.key);
               if (!p) return null;
@@ -223,7 +235,7 @@ export function TrendLine({
               const edge = i === 0 ? "start" : i === n - 1 ? "end" : "centre";
               const left = edge === "start" ? (i * 100) / n : edge === "end" ? ((i + 1) * 100) / n : columnCentre(i, n);
               const shift = edge === "start" ? "0%" : edge === "end" ? "-100%" : "-50%";
-              const style: CSSProperties = { left: `${left}%`, top: `${tops.get(s.key) ?? topPercent(p.value, max)}%`, transform: `translate(${shift}, calc(-100% - 0.5rem))`, maxWidth: "100%" };
+              const style: CSSProperties = { left: `${left}%`, top: `${tops.get(s.key) ?? topPercent(p.value, max, min)}%`, transform: `translate(${shift}, calc(-100% - 0.5rem))`, maxWidth: "100%" };
               return (
                 <span key={`${s.key}-${g.key}-value`} aria-hidden className="absolute rounded-sm bg-card/90 px-1 text-xs font-semibold whitespace-nowrap tabular-nums" style={style} data-testid={`${testId}-value-${s.key}-${g.key}`}>
                   {p.valueText}

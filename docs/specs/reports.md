@@ -42,7 +42,7 @@ A section with nothing the user may see, or no data, is omitted (section 5 and 8
 | Branches against each other over several measures | Grouped bars, one group per branch | `GroupedBars` |
 | Single figure | Figure card, no chart | |
 
-No pie or donut, no dual axes, no stacked area. Line trends are allowed through `TrendLine` only (ADR 0014 Amendment 2); no other line or area chart. Bars and the trend's y-axis start at zero.
+No pie or donut, no dual axes, no stacked area. Line trends are allowed through `TrendLine` only (ADR 0014 Amendment 2); no other line or area chart. Bars start at zero; the trend's y-axis starts at zero and goes below zero only when a value is negative (all-non-negative charts are unchanged). Bar lists keep length 0 with the word "Âm" for a negative value.
 
 - **One unit per chart.** All series in one `GroupedBars` or `TrendLine` share one scale, so they must share a unit: money with money, counts with counts. Revenue and enrolments are two charts, never one.
 - **Similar magnitude.** Series in one chart are of similar size: if a series' largest value is below about a fifth of the largest series' largest value, it does not share the chart (it is drawn flat on the axis). It becomes a KPI tile with a sparkline, or its own panel. Example: refunds (hundreds of thousands) never share a chart with cash collected (tens of millions); a balance (outstanding) never shares one with monthly flows.
