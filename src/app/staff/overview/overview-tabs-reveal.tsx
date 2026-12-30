@@ -22,8 +22,11 @@ export function OverviewTabsReveal() {
     };
     reveal();
     let cancelled = false;
-    void document.fonts?.ready.then(() => {
-      if (!cancelled) reveal();
+    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
+      if (cancelled) return;
+      reveal();
+      // The strip does not move by itself after this: tests wait for it before they click a tab.
+      nav.dataset.revealed = "true";
     });
     return () => {
       cancelled = true;

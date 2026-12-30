@@ -68,6 +68,9 @@ test("section tabs: the money and the students section are linked and the curren
   await page.goto(url(baseURL));
   await expect(page.getByTestId("overview-tab-students")).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("overview-tab-money")).not.toHaveAttribute("aria-current", "page");
+  // On a phone the strip scrolls itself to the current tab when the page hydrates (#643). A click during that move presses one
+  // tab and releases on another place, so nothing opens: wait until the strip has settled.
+  await expect(page.getByTestId("overview-tabs")).toHaveAttribute("data-revealed", "true");
   await page.getByTestId("overview-tab-money").click();
   await expect(page).toHaveURL(/\/staff\/overview\/money/);
   await expect(page.locator('[data-testid="overview-tab-money"][aria-current="page"]')).toHaveCount(1);
