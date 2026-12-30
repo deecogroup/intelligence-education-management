@@ -210,7 +210,8 @@ describe("listing the types (AC1)", () => {
     await scenario(async (tx, as) => {
       await as(staff("owner"));
       const list = await listMessageTypeSettings(staff("owner"), { tx });
-      expect(list.map((t) => t.type).sort()).toEqual([...MESSAGE_TYPES].sort());
+      // The absence question is offered only with FEATURE_ABSENCE_MESSAGES on (#136); it is off here.
+      expect(list.map((t) => t.type).sort()).toEqual(MESSAGE_TYPES.filter((t) => t !== "absence_follow_up").sort());
       expect(list.map((t) => t.type)).not.toContain("weekly_owner_summary");
       const makeup = list.find((t) => t.type === "makeup_reminder")!;
       expect(makeup).toMatchObject({ sendingMode: "automatic", enabled: true, version: null });

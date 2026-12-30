@@ -8397,7 +8397,7 @@ processInboundMessages: ProcessInboundMessages; sweepAbsenceConversations: Sweep
 readZaloReply: ReadZaloReply; replyButtons(...) -> ReplyButton[] (at most 5)   // reply.ts
 createAbsenceAi({ AI_PROVIDER, DEPLOY_ENV }) -> AbsenceAiProvider | null       // ai/absence/provider.ts, the only selector
 readAbsenceText: ReadAbsenceText; redactForAi(text) -> string                  // ai/absence/read.ts, redact.ts
-JobSender.sendInboundProcess(tx, { tenantId, guardianId }, startAfter)         // queue/jobs.ts
+InboundJobSender.sendInboundProcess(tx, { tenantId, guardianId }, startAfter)  // queue/jobs.ts, apart from JobSender
 ```
 
 **Builder (`integrations-ai`), in this order; may be two PRs, 1-5 and 6-8.** Everything behind `FEATURE_ABSENCE_MESSAGES`.
@@ -8429,7 +8429,7 @@ JobSender.sendInboundProcess(tx, { tenantId, guardianId }, startAfter)         /
    `absence_follow_up` uses the `zalo` route only and fails `channel_not_configured` without a Zalo user; it never falls back to SMS.
    Buttons are rebuilt from the conversation at sending, not stored. Pass `zaloUserId` instead of the fixed `null`.
 7. `channels.ts` (`QueueChannelMessage.buttons`), `zalo/client.ts` and `channel.ts`: `sendFollowerText` with buttons becomes a button template
-   message. A follower message stays refused outside production. The fake channel keeps the buttons for `/dev/outbox`, which shows them.
+   message. A follower message stays refused outside production. `/dev/outbox` shows the buttons of an open question, rebuilt as at sending (nothing is stored).
 8. `vi.json`: titles of the reason and date buttons and of the form link. Hide the new type in message settings and the log filter
    while the flag is off. Ask `ux-content` to review the wording of the question and the buttons.
 
