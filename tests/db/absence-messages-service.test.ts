@@ -217,6 +217,26 @@ describe("questions", () => {
       expect(await reports(tx, f)).toEqual([]);
     }));
 
+  it.each([
+    ["from the start", "Cho con xin nghỉ ạ", null],
+    ["for a day without a class", null, "button"],
+  ])("switched off %s: staff at once, and nothing is filed (#678)", (_name, text, button) =>
+    scenario(async (tx) => {
+      const f = await setup(tx);
+      await setRequestContext(tx, staff("owner"));
+      await tx.execute(sql`insert into message_setting (tenant_id, message_type, sending_mode, enabled, updated_by)
+                           values (${A.id}, 'absence_follow_up', 'automatic', false, ${staff("owner").userId})
+                           on conflict (tenant_id, message_type) do update set enabled = false`);
+      await setRequestContext(tx, system());
+      const id = await incoming(tx, f, button ? { button: { fromDate: addDays(f.today, 2), reason: "sick" } } : { text: text! });
+      const d = deps(tx);
+      expect(await run(f, d)).toBe("review");
+      expect(await conversations(tx, f)).toMatchObject([{ state: "needs_review", reason: "questions_off", asked: 0 }]);
+      expect(await inbound(tx, id)).toMatchObject({ status: "needs_review" });
+      expect(await messages(tx, f)).toEqual([]);
+      expect(d.sent.deliver).toEqual([]);
+    }));
+
   it("the center can allow no question", () =>
     scenario(async (tx) => {
       const f = await setup(tx);

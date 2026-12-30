@@ -116,6 +116,13 @@ describe("redactForAi", () => {
     "+84 000 012 345",
     "(000) 012-3456",
     "00.00.12.34.56",
+    "0000,123,456",
+    "0000, 123, 456",
+    "0000*123*456",
+    "0000 * 123 * 456",
+    "00,00,12,34,56",
+    "09, 12, 13, 14, 15",
+    "0,0,0,0,1,2,3,4,5,6",
     "0 0 0 0 1 2 3 4 5 6",
     "0000/123/456",
     "００００１２３４５６",
@@ -128,7 +135,7 @@ describe("redactForAi", () => {
     expect(redactForAi("Xem https://example.invalid/a?b=1 và www.example.invalid hoặc vidu.example.com/x, thư phuhuynh@example.invalid nhé")).toBe("Xem và hoặc thư nhé");
   });
 
-  it.each(["Nghỉ từ 04/01/2027 đến 06/01/2027", "Nghỉ 04/01 - 06/01", "Nghỉ 4-1-2027 5-1-2027", "Nghỉ thứ 5, lớp 3A, 17h30", "Nghỉ ngày 12, 13, 14"])("keeps %s", (text) => {
+  it.each(["Nghỉ từ 04/01/2027 đến 06/01/2027", "Nghỉ 04/01 - 06/01", "Nghỉ 4-1-2027 5-1-2027", "Nghỉ thứ 5, lớp 3A, 17h30", "Nghỉ ngày 12, 13, 14", "Nghỉ ngày 12, 13, 14, 15", "Nghỉ 28, 29, 30, 31/12/2027", "Nghỉ 04/01, 05/01, 06/01", "Nghỉ 4/1,5/1,6/1,7/1", "Nghỉ 12-15, 18, 19/01"])("keeps %s", (text) => {
     expect(redactForAi(text)).toBe(text);
   });
 });

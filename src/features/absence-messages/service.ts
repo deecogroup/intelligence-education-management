@@ -257,6 +257,9 @@ async function ask(
   ids: readonly string[],
   now: Date,
 ): Promise<ProcessOutcome> {
+  // The center switched the question off (#678): it would be skipped at sending and the parent never asked.
+  const [rule] = await rows<{ enabled: boolean }>(tx, sql`select enabled from app_message_rules('absence_follow_up', ${now.toISOString()}::timestamptz)`);
+  if (!rule.enabled) return handOver(tx, job, ids, existing, "questions_off", now, draft);
   const asked = (existing?.followUpsAsked ?? 0) + 1;
   const about = candidates.find((c) => c.studentId === draft.studentId) ?? candidates.find((c) => c.messagesConsent)!;
   const conversationId = await saveConversation(
