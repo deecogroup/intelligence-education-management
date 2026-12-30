@@ -11,6 +11,7 @@ import type { ProcessDeps } from "@/features/absence-messages/types";
 import { createFakeAbsenceAi } from "@/lib/ai/absence/fake";
 import type { AbsenceAiInput, AbsenceAiProvider } from "@/lib/ai/absence/types";
 import { buildAbsenceQuickReply } from "@/lib/messaging/inbound/quick-reply";
+import { storeInboundMessage } from "@/lib/messaging/inbound/store";
 import { A, B, addDays, family, rows, staff, system, type Family, type SeedTenant } from "./absence-family";
 
 let app: { db: Db; close: () => Promise<void> };
@@ -410,5 +411,39 @@ describe("the sweep", () => {
       expect(await run(f, d)).toBe("asked");
       expect(await inbound(tx, other)).toEqual({ status: "needs_review", conversation: null, attempts: 0 });
       expect(d.asked[0].text).toBe("Mai con nghỉ");
+    }));
+});
+
+describe("storing a message queues its reading", () => {
+  const sent = (externalId: string) => ({ accountId: "fake-oa", externalId, senderId: "fake-zalo-136", sentAt: null, content: { type: "text" as const, text: "Mai con nghỉ" } });
+
+  async function linked(tx: Tx) {
+    const f = await setup(tx);
+    await tx.execute(sql`insert into guardian_channel_link (tenant_id, channel, external_user_id, guardian_id) values (${A.id}, 'zalo', 'fake-zalo-136', ${f.guardian})`);
+    return f;
+  }
+
+  it("for a linked parent, after ten seconds, only with the feature on, and once", () =>
+    scenario(async (tx) => {
+      const f = await linked(tx);
+      const queued: [string, number][] = [];
+      const jobs = { sendInboundProcess: async (_tx: Tx, p: { guardianId: string }, after?: Date) => void queued.push([p.guardianId, Math.round((after!.getTime() - Date.now()) / 1000)]) };
+      const db = tx as unknown as Db;
+      await storeInboundMessage(A.id, sent("test136-off"), db, { enabled: false, jobs });
+      expect(queued).toEqual([]);
+      await storeInboundMessage(A.id, sent("test136-on"), db, { enabled: true, jobs });
+      await storeInboundMessage(A.id, sent("test136-on"), db, { enabled: true, jobs });
+      await storeInboundMessage(A.id, { ...sent("test136-unknown"), senderId: "fake-nobody" }, db, { enabled: true, jobs });
+      expect(queued).toEqual([[f.guardian, 10]]);
+    }));
+
+  it("keeps the message when the job cannot be sent, and the sweep sends it later", () =>
+    scenario(async (tx) => {
+      const f = await linked(tx);
+      const jobs = { sendInboundProcess: async (sp: Tx) => void (await sp.execute(sql`select 1 / 0`)) };
+      expect(await storeInboundMessage(A.id, sent("test136-lost"), tx as unknown as Db, { enabled: true, jobs })).toEqual({ outcome: "stored", matched: true });
+      const d = deps(tx);
+      expect(await sweepAbsenceConversations(A.id, { ...d, now: () => new Date(Date.now() + 5 * 60_000) })).toEqual({ requeued: 1, toReview: 0 });
+      expect(d.sent.process).toEqual([f.guardian]);
     }));
 });
