@@ -1472,6 +1472,10 @@ describe("SECURITY DEFINER inventory", () => {
       // (sales see only their own tasks), through follow_up_task's owner-role twins that still need
       // a renewal writer of the task's branch. Not executable by the app.
       "app_renewal_close_tasks()",
+      // 0180 (#653): the last day of courses as renewals count it, after pauses (sales cannot read
+      // pause); dates only, for the student-records roles and the system (42501 otherwise), bound by
+      // the enrolment and pause policies in the caller's context.
+      "app_renewal_end_dates(p_enrolment_ids uuid[])",
       // 0139 (#128 AC1, AC3): the price inputs of a renewal (next course's list price at the
       // renewal's branch, promotions, early-renewal condition); system worker, or owner, branch
       // manager or sales of the branch (42501 otherwise); bound by renewal_select in the caller's
