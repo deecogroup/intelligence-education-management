@@ -7,6 +7,9 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ALLOWLIST = [
+  // 0187: `lead` as a student status only (children who are leads or enrolled); they read no lead row.
+  "app_absence_candidates",
+  "app_absence_conversation_record",
   "app_analyze_import_tables",
   "app_import_used_records",
   "app_lead_assign",

@@ -99,6 +99,27 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     ],
   },
   {
+    type: "absence_follow_up",
+    i18nKey: "absenceFollowUp",
+    name: "Hỏi thêm về báo vắng",
+    trigger: "A parent's Zalo message about an absence does not say which student, which days or why (#136, ADR 0030); at most two per conversation.",
+    relatedType: "absence_conversation",
+    audience: "guardian",
+    params: ["thong_tin_thieu", "ten_trung_tam"],
+    zalo: [
+      "Kính gửi Quý phụ huynh,",
+      "Trung tâm đã nhận được tin nhắn báo vắng. Để ghi nhận, trung tâm cần biết thêm: {thong_tin_thieu}.",
+      "Vui lòng chọn một nút bên dưới hoặc trả lời tin nhắn này.",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Tin nhắn báo vắng còn thiếu {thong_tin_thieu}. Vui lòng trả lời tin nhắn Zalo của trung tâm.",
+    notes: [
+      "Sent only as a Zalo answer to the parent who wrote, never by SMS: an SMS has no buttons and cannot be answered. The SMS text exists because every type has one.",
+      "Never names a student: the message may be asking which one. The buttons are added by the worker and are not part of the text.",
+      "The missing fields use the absence words (\"ngày vắng\"), not \"ngày nghỉ\", which is a center holiday (glossary).",
+    ],
+  },
+  {
     type: "lesson_report_ready",
     i18nKey: "lessonReportReady",
     name: "Thông báo báo cáo buổi học",
