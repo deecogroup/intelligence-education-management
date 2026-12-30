@@ -102,6 +102,12 @@ capital-letter name wins over the "các em" rule); with a student Ý, "em ý ki�
 "Starters - Trần Thị Mai"): nothing tells it from a name, and the given name "Mai" on its own is then not removed. `namesRemoved` does not show a miss: it can be
 `true` because another word was replaced. The owner has to know this for row 63.
 
+Also known misses, not blocking:
+
+- Unaccented `Nguyen Van Lop 3A`: "Lop" is read as the class word, so the given name "Lop" on its own is not removed
+  (the accented `Nguyễn Văn Lợp 3A` is handled).
+- `Lớp Mầm-Trần Thị Mai` and `Lớp Mầm Trần Thị Mai`: "Trần" stays in the text; "Thị Mai" and "Mai" are removed.
+
 If the names cannot be read, nothing is sent (`lesson_summary.unavailable`).
 
 ### 4. The contract

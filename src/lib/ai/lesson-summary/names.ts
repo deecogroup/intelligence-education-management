@@ -75,8 +75,8 @@ function wordsOf(name: string): string[][] {
 /** Words that announce a class; compared with their accents, so the given name "Lợp" is not one. */
 const CLASS_WORDS = new Set(["lớp", "lop", "class"]);
 const LABEL_COLON = /(?<![\p{L}\p{N}])(lớp|lop|class)\s*:\s*/giu;
-/** " - ", a hyphen next to a class code on either side ("Mai-3A", "Mai-A3", "3A-Trần"), a comma, slash, bar, colon. */
-const SEPARATOR = /\s+[-–—]+(?:\s+|$)|\s*[-–—]+(?=\p{L}*\d)|(?<=\d[\p{L}\p{N}]*)\s*[-–—]+\s*|[,;|/:]/u;
+/** " - ", a hyphen next to a class code or class word on either side ("Mai-3A", "Mai- 3A", "Mai-A3", "Mai-lớp 3A", "3A-Trần"), a comma, slash, bar, colon. */
+const SEPARATOR = /\s+[-–—]+(?:\s+|$)|\s*[-–—]+\s*(?=\p{L}*\d|(?:lớp|lop|class)(?![\p{L}\p{N}]))|(?<=\d[\p{L}\p{N}]*)\s*[-–—]+\s*|[,;|/:]/iu;
 /** Words in brackets that label a record rather than name a person. */
 const MARKERS = new Set(["mau"]);
 
