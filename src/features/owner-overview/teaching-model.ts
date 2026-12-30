@@ -6,7 +6,7 @@
 import type { CareMonths } from "@/features/attendance/care-months";
 import type { TeachingMonths } from "@/features/classes/teaching-months";
 import type { PortalSignInMonths } from "@/features/portal-home/sign-in-months";
-import type { ConsentCoverageMonths } from "@/features/student-reports/service";
+import type { ConsentCoverageMonths, ZaloLinkCoverage } from "@/features/student-reports/service";
 import { overviewMonths } from "./params";
 
 export type TeachingFigures = {
@@ -51,6 +51,11 @@ export const sameDayReportRate = (f: TeachingFigures): number | null => rate(f.r
 /** Active students with a consent recorded ÷ active students, percent with one decimal; null with no active student (row 398). */
 export const consentRate = (f: TeachingFigures): number | null => rate(f.consentRecorded, f.active);
 
+/** Active students of the running month, and how many of them have a parent linked to the center's Zalo account now (#514). */
+export type ZaloFigures = { active: number; zaloLinked: number };
+/** Linked ÷ active, percent with one decimal; null without the figure (flag off) or without an active student (row 486). */
+export const zaloLinkRate = (f: ZaloFigures | null): number | null => (f ? rate(f.zaloLinked, f.active) : null);
+
 /** Average students per session, one decimal; null with no session (table only). */
 export const avgStudentsPerSession = (f: TeachingFigures): number | null => (f.sessions > 0 ? round1(f.placeSum / f.sessions) : null);
 
@@ -69,10 +74,15 @@ export type OwnerTeachingOverview = {
   branches: { id: string; name: string }[];
   /** 13 months, oldest first: the 12-month trend plus the same month last year. */
   months: TeachingMonth[];
+  /**
+   * Families linked to Zalo, as of now whatever month is chosen (so beside `months`, never in them); null while
+   * FEATURE_ZALO_LINKING is off. `total` is the combined figure, or the branch's own when one branch is covered.
+   */
+  zalo: { total: ZaloFigures; byBranch: Record<string, ZaloFigures> } | null;
 };
 
 export type TeachingFlows = { teaching: TeachingMonths; care: CareMonths; /** Setting `schedule.room_open_hours_per_week`. */ roomOpenHoursPerWeek: number };
-export type ParentFlows = { portal: PortalSignInMonths; consent: ConsentCoverageMonths };
+export type ParentFlows = { portal: PortalSignInMonths; consent: ConsentCoverageMonths; /** null while FEATURE_ZALO_LINKING is off. */ zalo: ZaloLinkCoverage | null };
 
 export function buildTeachingOverview(input: {
   month: string;
@@ -150,7 +160,18 @@ export function buildTeachingOverview(input: {
     total.consentRecorded = only ? byBranch[only].consentRecorded : (consent?.consentRecorded ?? 0);
     return { month, provisional: month === input.currentMonth, total, byBranch };
   });
-  return { month: input.month, currentMonth: input.currentMonth, branches, months };
+  return { month: input.month, currentMonth: input.currentMonth, branches, months, zalo: zaloOf(parents.zalo, branches) };
+}
+
+function zaloOf(coverage: ZaloLinkCoverage | null, branches: { id: string }[]): OwnerTeachingOverview["zalo"] {
+  if (!coverage) return null;
+  const byBranch: Record<string, ZaloFigures> = {};
+  for (const b of branches) {
+    const c = coverage.cells.find((x) => x.branchId === b.id);
+    byBranch[b.id] = { active: c?.active ?? 0, zaloLinked: c?.zaloLinked ?? 0 };
+  }
+  // Distinct across the branches: the function's own combined figure.
+  return { total: branches.length === 1 ? byBranch[branches[0].id] : coverage.combined, byBranch };
 }
 
 /** The figures that are plain sums of the branch cells (the others come from the functions' combined rows). */
@@ -158,5 +179,5 @@ const SUMMED = ["sessions", "placeSum", "capacitySum", "roomMinutesUsed", "roomM
 
 /** True when nothing at all happened in the 13 months (the empty state). */
 export function isEmptyTeaching(o: OwnerTeachingOverview): boolean {
-  return o.months.every((m) => m.total.sessions === 0 && m.total.cancelled === 0 && m.total.cancelledClosure === 0 && m.total.marks === 0 && m.total.makeupOutstanding === 0 && m.total.makeupExpired === 0 && m.total.portalSignIns === 0 && m.total.active === 0);
+  return (o.zalo?.total.active ?? 0) === 0 && o.months.every((m) => m.total.sessions === 0 && m.total.cancelled === 0 && m.total.cancelledClosure === 0 && m.total.marks === 0 && m.total.makeupOutstanding === 0 && m.total.makeupExpired === 0 && m.total.portalSignIns === 0 && m.total.active === 0);
 }

@@ -90,6 +90,8 @@ jobs:
       FEATURE_SUBSTITUTES: "on"
       FEATURE_CLOSURE_REPLAN: "on"
       FEATURE_SCHEDULE_MESSAGES: "on"
+      # #137/#514: the Zalo badge and invitation, and "Gia đình đã liên kết Zalo" on the owner's overview.
+      FEATURE_ZALO_LINKING: "on"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -246,6 +248,11 @@ jobs:
         # leads by source, monthly targets and payments for 13 months, in the throwaway database. Refuses a non-localhost
         # database; the shared seed and the tests are untouched.
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-owner-overview.mts
+      - name: Add parents linked to Zalo and portal sign-ins (demo database only)
+        # #514: the shared seed has one linked parent and no portal sign-in. This gives the students of the step above
+        # fake parents, links most to Zalo and writes portal sign-ins for 13 months. Refuses a non-localhost database;
+        # the shared seed and the tests are untouched.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-zalo-portal.mts
       - name: Add pay statements for the costs and margin page (demo database only)
         # #159: the shared seed has pay statements only in 2020, so "Chi phí và lãi gộp" (/staff/overview/costs) would show revenue and
         # no costs. This adds per-lesson rates, last month's statements (approved) and this month's (drafts) in the throwaway database.

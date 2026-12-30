@@ -5,11 +5,13 @@
 // * Rollback of 0188.
 import { randomInt, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { anonymousContext, type RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
+import { buildComparisonFile, comparisonOf, getComparisonFlows } from "@/features/owner-overview/compare-service";
+import { getOverviewParents } from "@/features/owner-overview/teaching-service";
 import { getPortalSignInMonths, listPortalSignIns, recordPortalSignInListView } from "@/features/portal-home/sign-in-months";
 import { getConsentCoverageMonths, getZaloLinkCoverage } from "@/features/student-reports/service";
 import type { StaffContext } from "@/lib/auth/session";
@@ -17,6 +19,10 @@ import { getGuardianZaloStatus } from "@/lib/messaging/zalo-link/links";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0188, ROLLBACK_0188 } from "./rollback-0188";
+
+// The flag, as the two callers of getZaloLinkCoverage read it (FEATURE_ZALO_LINKING).
+const flag = vi.hoisted(() => ({ zalo: false }));
+vi.mock("@/features/owner-overview/flag", () => ({ zaloFigureEnabled: () => flag.zalo }));
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -164,6 +170,28 @@ describe("families linked to Zalo", () => {
       for (const role of ["hr", "teacher"] as const) await expect(getZaloLinkCoverage(tx, staff(role), { branchIds: [] })).rejects.toBeInstanceOf(ForbiddenError);
       await expect(getZaloLinkCoverage(tx, MANAGER1, BOTH)).rejects.toBeInstanceOf(ForbiddenError);
       await expect(getZaloLinkCoverage(tx, OWNER, { branchIds: [B.branches[0].id] })).rejects.toBeInstanceOf(ForbiddenError);
+    }));
+});
+
+describe("FEATURE_ZALO_LINKING in the two readers", () => {
+  it("reads nothing and offers no figure while off, and reads it for the page and the comparison when on", () =>
+    scenario(async (tx) => {
+      await setRequestContext(tx, OWNER);
+      const q = { ...BOTH, month: FEB };
+      for (const on of [false, true]) {
+        flag.zalo = on;
+        const parents = await getOverviewParents(tx, OWNER, q);
+        const flows = await getComparisonFlows(tx, OWNER, q);
+        expect(parents.zalo !== null).toBe(on);
+        expect(flows.parents.zalo !== null).toBe(on);
+        const rows = comparisonOf(flows, { month: FEB, currentMonth: FEB }).rows;
+        expect("zaloLinked" in rows[0].values).toBe(on);
+        const seen: string[] = [];
+        const labels = { sheet: () => "S", title: () => "T", first: () => "F", noLevel: "N", best: "B", worst: "W", figure: (k: string) => (seen.push(k), k) };
+        await buildComparisonFile(tx, OWNER, { ...q, sort: "earnedVnd", dir: "desc" }, labels);
+        expect(seen.includes("zaloLinked")).toBe(on);
+      }
+      flag.zalo = false;
     }));
 });
 

@@ -4983,3 +4983,45 @@ export async function deleteSimulatorData(t: SeedCenter, input: { guardianId?: s
     await q`delete from audit_log where tenant_id = ${t.id} and action = 'guardian.channel_linked' and entity_id = ${input.guardianId ?? ""}`;
   });
 }
+
+export type SignInListFixture = { accountIds: string[]; guardianIds: string[]; phones: string[] };
+
+/**
+ * `count` fake parent logins of one seeded child with one sign-in each in `month` (YYYY-MM), for the list behind the owner's portal
+ * sign-ins figure (#514), which pages at 50. The parents are linked to no child, only the login is, so no student page changes.
+ * Removed by deletePortalSignInFixture.
+ */
+export async function insertPortalSignInFixture(t: SeedCenter, input: { studentId: string; month: string; count: number }): Promise<SignInListFixture> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to add the sign-in fixture");
+  const f: SignInListFixture = { accountIds: [], guardianIds: [], phones: [] };
+  const prefix = `0000${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+  // As the database owner: a portal login of a parent who is not the child's parent is not something the app may write.
+  await withRlsLifted(ownerUrl, ["audit_log", "guardian", "portal_account", "portal_account_student"], async (q) => {
+    for (let i = 0; i < input.count; i++) {
+      const guardianId = randomUUID();
+      const accountId = randomUUID();
+      const phone = `${prefix}${String(i).padStart(3, "0")}`;
+      await q`insert into guardian (id, tenant_id, full_name, phone) values (${guardianId}, ${t.id}, ${`Phụ huynh mẫu danh sách ${i}`}, ${phone})`;
+      await q`insert into portal_account (id, tenant_id, kind, guardian_id, phone) values (${accountId}, ${t.id}, 'guardian', ${guardianId}, ${phone})`;
+      await q`insert into portal_account_student (tenant_id, portal_account_id, student_id) values (${t.id}, ${accountId}, ${input.studentId})`;
+      await q`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id, occurred_at)
+              values (${t.id}, 'anonymous', 'portal.sign_in', 'portal_account', ${accountId}, (${`${input.month}-10 09:00`}::timestamp at time zone 'Asia/Ho_Chi_Minh') + make_interval(secs => ${i}))`;
+      f.accountIds.push(accountId);
+      f.guardianIds.push(guardianId);
+      f.phones.push(phone);
+    }
+  });
+  return f;
+}
+
+export async function deletePortalSignInFixture(t: SeedCenter, f: SignInListFixture | undefined): Promise<void> {
+  if (!f || f.accountIds.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the sign-in fixture");
+  await withRlsLifted(ownerUrl, ["audit_log", "portal_account", "guardian"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and action = 'portal.sign_in' and entity_id in ${q(f.accountIds)}`;
+    await q`delete from portal_account where tenant_id = ${t.id} and id in ${q(f.accountIds)}`;
+    await q`delete from guardian where tenant_id = ${t.id} and id in ${q(f.guardianIds)}`;
+  });
+}

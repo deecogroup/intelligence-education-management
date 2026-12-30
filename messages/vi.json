@@ -10044,7 +10044,8 @@
         "makeupOutstanding": "Lượt học bù chưa dùng",
         "makeupExpired": "Lượt học bù hết hạn",
         "portalSignIns": "Tài khoản đã đăng nhập cổng thông tin",
-        "consentRate": "Đã có xác nhận đồng ý"
+        "consentRate": "Đã có xác nhận đồng ý",
+        "zaloLinked": "Gia đình đã liên kết Zalo (đến hôm nay)"
       },
       "sectionNames": {
         "money": "Tiền và doanh thu",
@@ -10136,7 +10137,8 @@
         "leftWithoutCourse": "{count, number} học viên ngừng học chưa tìm được khóa học nên không nằm trong dòng nào.",
         "levelSource": "Trình độ lấy từ ô Trình độ của khóa học, không phân biệt chữ hoa, chữ thường. Sửa trình độ của khóa học cũng đổi số liệu các tháng trước. Dòng “Chưa đặt trình độ” không được đánh dấu tốt nhất hay kém nhất.",
         "earnedOpens": "Bấm thanh doanh thu để mở báo cáo doanh thu và công nợ của tháng, nơi doanh thu được chia theo khóa học."
-      }
+      },
+      "asOfWithZalo": "Quá hạn và liên kết Zalo tính đến hôm nay, {date}"
     },
     "teaching": {
       "subtitle": "Giảng dạy và phụ huynh theo tháng, so với tháng trước và cùng kỳ năm trước",
@@ -10195,7 +10197,8 @@
         "srYoyPoints": "{direction} {amount} điểm phần trăm so với cùng kỳ năm trước",
         "srYoyMonths": "{direction} {amount} tháng so với cùng kỳ năm trước",
         "up": "Tăng",
-        "down": "Giảm"
+        "down": "Giảm",
+        "zaloLinked": "Gia đình đã liên kết Zalo"
       },
       "units": {
         "points": "điểm",
@@ -10212,7 +10215,9 @@
       "tiles": {
         "portalSub": "{signIns, number} lượt đăng nhập trong tháng",
         "consentSub": "{recorded, number}/{active, number} học viên đang học",
-        "noRoomRate": "Chưa có phòng học"
+        "noRoomRate": "Chưa có phòng học",
+        "asOfToday": "Tính đến hôm nay",
+        "zaloSub": "{linked, number}/{active, number} học viên đang học"
       },
       "panels": {
         "rates": {
@@ -10250,6 +10255,11 @@
             "title": "Đã có xác nhận đồng ý",
             "subtitle": "Học viên đang học đã có xác nhận đồng ý / học viên đang học, đến cuối tháng {month}/{year}",
             "help": "Trong học viên đang học của tháng, tỷ lệ có ít nhất một xác nhận đã ghi nhận (đồng ý hoặc không đồng ý, bất kỳ nội dung nào) trước cuối tháng. Ngược lại với “Chưa có xác nhận đồng ý”. Toàn trung tâm tính mỗi học viên một lần."
+          },
+          "zaloLinked": {
+            "title": "Gia đình đã liên kết Zalo",
+            "subtitle": "Học viên đang học có phụ huynh đã liên kết Zalo / học viên đang học, tính đến hôm nay",
+            "help": "Trong học viên đang học của tháng này, tỷ lệ có ít nhất một phụ huynh đang liên kết với Zalo OA của trung tâm. Phụ huynh đã bỏ theo dõi tính là chưa liên kết. Anh chị em được đếm riêng từng học viên; toàn trung tâm tính mỗi học viên một lần. Số này luôn tính đến hôm nay, không theo tháng đã chọn, vì không tính lại được các tháng trước."
           }
         },
         "trend": {
@@ -10351,13 +10361,17 @@
           },
           {
             "term": "Tài khoản đã đăng nhập cổng thông tin",
-            "text": "Số tài khoản phụ huynh hoặc học viên đã đăng nhập cổng thông tin ít nhất một lần trong tháng, bằng mã hoặc liên kết trong tin nhắn. Tài khoản có học viên ở hai chi nhánh tính ở cả hai, một lần toàn trung tâm. Bảng số liệu có thêm tổng lượt đăng nhập."
+            "text": "Số tài khoản phụ huynh hoặc học viên đã đăng nhập cổng thông tin ít nhất một lần trong tháng, bằng mã hoặc liên kết trong tin nhắn. Tài khoản có học viên ở hai chi nhánh tính ở cả hai, một lần toàn trung tâm. Bảng số liệu có thêm tổng lượt đăng nhập. Bấm vào số để xem từng tài khoản."
           },
           {
             "term": "Đã có xác nhận đồng ý",
             "text": "Tỷ lệ học viên đang học đã có xác nhận đồng ý được ghi nhận, dù đồng ý hay không. Bấm vào số để xem học viên chưa có xác nhận."
           }
-        ]
+        ],
+        "zalo": {
+          "term": "Gia đình đã liên kết Zalo",
+          "text": "Tỷ lệ học viên đang học có phụ huynh đã liên kết Zalo. Luôn tính đến hôm nay, dù đang chọn tháng nào."
+        }
       }
     },
     "teachingList": {
@@ -10371,7 +10385,8 @@
         "substituted": "Buổi học có giáo viên dạy thay",
         "rooms": "Sử dụng phòng học",
         "makeupOutstanding": "Lượt học bù chưa dùng",
-        "makeupExpired": "Lượt học bù hết hạn"
+        "makeupExpired": "Lượt học bù hết hạn",
+        "signins": "Tài khoản đã đăng nhập cổng thông tin"
       },
       "scope": "Tháng {month}/{year}",
       "scopeBranch": "Chi nhánh: {branch}",
@@ -10410,7 +10425,12 @@
         "student": "Học viên",
         "missedOn": "Buổi đã vắng",
         "status": "Trạng thái",
-        "expires": "Hạn dùng"
+        "expires": "Hạn dùng",
+        "holder": "Người đăng nhập",
+        "holderKind": "Loại tài khoản",
+        "children": "Học viên",
+        "signIns": "Số lượt đăng nhập",
+        "lastSignIn": "Đăng nhập gần nhất"
       },
       "creditStatus": {
         "available": "Chưa dùng",
@@ -10421,7 +10441,20 @@
       },
       "hours": "{value} giờ",
       "noData": "–",
-      "open": "Mở buổi học"
+      "open": "Mở buổi học",
+      "countAccounts": "{count, number} tài khoản",
+      "signInsNote": "Mỗi dòng là một tài khoản, lượt đăng nhập tính trong tháng đã chọn. Chỉ hiện học viên ở các chi nhánh đang xem. Mỗi lần mở danh sách được ghi vào nhật ký thao tác.",
+      "holderKinds": {
+        "guardian": "Phụ huynh",
+        "student": "Học viên"
+      },
+      "holderHidden": "Bạn không còn xem được người này",
+      "pager": {
+        "label": "Chuyển trang",
+        "summary": "Trang {page, number} / {pages, number}",
+        "previous": "Trang trước",
+        "next": "Trang sau"
+      }
     }
   },
   "waitingList": {

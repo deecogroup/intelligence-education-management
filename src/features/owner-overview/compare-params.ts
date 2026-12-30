@@ -2,7 +2,7 @@
 // sections, but the default month is the last complete month (defaults row 383); `figure` (registry key, default earned
 // revenue), `sort` (registry key, default the chosen figure) and `dir` (asc | desc, default the figure's best first).
 // Anything unknown falls back silently.
-import { DEFAULT_FIGURE } from "./compare-figures";
+import { DEFAULT_FIGURE, type FigureFlags } from "./compare-figures";
 import { COMPARE_BY, figuresFor, type CompareBy } from "./compare-group-figures";
 import { lastMonthOf, overviewPickerMonths, parseOverviewParams, type OverviewParams } from "./params";
 
@@ -20,20 +20,20 @@ export type CompareDir = "asc" | "desc";
 export type CompareParams = OverviewParams & { by: CompareBy; figure: string; sort: string; dir: CompareDir; sorted: boolean };
 
 /** The direction that puts the best value first for a figure. */
-export const bestFirstDir = (figureKey: string, by: CompareBy = "branch"): CompareDir => (figuresFor(by).find((f) => f.key === figureKey)?.better === "lower" ? "asc" : "desc");
+export const bestFirstDir = (figureKey: string, by: CompareBy = "branch"): CompareDir => (figuresFor(by, { zaloLinking: true }).find((f) => f.key === figureKey)?.better === "lower" ? "asc" : "desc");
 
 /**
  * `defaultBy`: the view when `by` is absent (courses for someone with one branch, who cannot compare branches, defaults row 463).
  * An unknown `by` falls back to it too. `figure` and `sort` are checked against the figures of the view, so a figure that exists
- * only per branch falls back to the default figure in the course and level views.
+ * only per branch falls back to the default figure in the course and level views, and a figure behind a flag that is off too.
  */
-export function parseCompareParams(raw: Raw, currentMonth: string, defaultBy: CompareBy = "branch"): CompareParams {
+export function parseCompareParams(raw: Raw, currentMonth: string, defaultBy: CompareBy = "branch", flags: FigureFlags = { zaloLinking: false }): CompareParams {
   const base = parseOverviewParams(raw, currentMonth);
   const wanted = (first(raw.month) ?? "").trim();
   const month = overviewPickerMonths(currentMonth).includes(wanted) ? wanted : lastMonthOf(currentMonth);
   const askedBy = (first(raw.by) ?? "").trim();
   const by = (COMPARE_BY as readonly string[]).includes(askedBy) ? (askedBy as CompareBy) : defaultBy;
-  const known = figuresFor(by);
+  const known = figuresFor(by, flags);
   const figure = known.find((f) => f.key === (first(raw.figure) ?? "").trim())?.key ?? DEFAULT_FIGURE;
   const askedSort = known.find((f) => f.key === (first(raw.sort) ?? "").trim())?.key;
   const sort = askedSort ?? figure;
