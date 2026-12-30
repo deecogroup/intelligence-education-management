@@ -31,6 +31,31 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_SCHEDULE_MESSAGES: "yes" })).toThrow();
   });
 
+  describe("absence messages and the AI provider (#136)", () => {
+    const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: "x".repeat(32) };
+
+    it("keeps the feature off by default", () => {
+      expect(parseEnv({}).FEATURE_ABSENCE_MESSAGES).toBe("off");
+      expect(parseEnv({ FEATURE_ABSENCE_MESSAGES: "on" }).FEATURE_ABSENCE_MESSAGES).toBe("on");
+      expect(() => parseEnv({ FEATURE_ABSENCE_MESSAGES: "yes" })).toThrow(/FEATURE_ABSENCE_MESSAGES/);
+    });
+
+    it.each(["development", "test"])("uses the fake provider when unset in %s", (DEPLOY_ENV) => {
+      expect(parseEnv({ DEPLOY_ENV }).AI_PROVIDER).toBe("fake");
+    });
+
+    it("uses the fake on staging and no provider in production", () => {
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "staging" }).AI_PROVIDER).toBe("fake");
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "production" }).AI_PROVIDER).toBeNull();
+      expect(parseEnv(prod).AI_PROVIDER).toBeNull();
+    });
+
+    it("refuses to start production with the fake, and knows no other provider", () => {
+      expect(() => parseEnv({ ...prod, AI_PROVIDER: "fake" })).toThrow(/AI_PROVIDER/);
+      expect(() => parseEnv({ AI_PROVIDER: "someone-else" })).toThrow(/AI_PROVIDER/);
+    });
+  });
+
   it("switches the student fields (#172) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_STUDENT_FIELDS).toBe("off");
     expect(parseEnv({ FEATURE_STUDENT_FIELDS: "on" }).FEATURE_STUDENT_FIELDS).toBe("on");

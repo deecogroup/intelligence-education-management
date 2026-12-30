@@ -1,0 +1,9 @@
+import { env } from "@/lib/env";
+
+/**
+ * Absence reports from Zalo messages (#136, ADR 0030), behind FEATURE_ABSENCE_MESSAGES: the reading job, the
+ * sweep and the message type on the staff screens. No "server-only": the worker imports it.
+ */
+export function absenceMessagesEnabled(config: { FEATURE_ABSENCE_MESSAGES: "on" | "off" } = env()): boolean {
+  return config.FEATURE_ABSENCE_MESSAGES === "on";
+}
