@@ -98,7 +98,7 @@ import {
 import type { Tx } from "../../src/db/client";
 import { anonymousContext, type SystemContext } from "../../src/db/context";
 import { setRequestContext, withSystemActor, withTenant } from "../../src/db/tenant";
-import { FAKE_MARK, firstRosteredEnrolment, SEED_LEAVE_ENDS_ON, SEED_LEAVE_STARTS_ON, SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
+import { FAKE_MARK, firstRosteredEnrolment, SEED_LEAVE_ENDS_ON, SEED_LEAVE_STARTS_ON, SEED_PASSWORD, seedSettingsOf, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
 /** argon2id with the 0004-auth parameters (19 MiB, 2 passes, parallelism 1). */
 export const SEED_ARGON2_OPTIONS = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
@@ -139,7 +139,7 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
         );
         await tx.insert(userBranch).values(links);
         await tx.insert(tenantSetting).values(
-          Object.entries(SEED_SETTINGS).map(([key, value]) => ({ tenantId: t.id, key, value })),
+          Object.entries(seedSettingsOf(t)).map(([key, value]) => ({ tenantId: t.id, key, value })),
         );
         await tx.insert(auditLog).values({
           tenantId: t.id,
@@ -384,7 +384,7 @@ async function seedRecords(tx: Tx, t: SeedTenant): Promise<void> {
   );
   await tx
     .insert(consentRecord)
-    .values(r.consents.map((c) => ({ ...c, tenantId, source: "staff", wordingVersion: "mau-1" })));
+    .values([...r.consents, ...inboundConsents(t)].map((c) => ({ ...c, tenantId, source: "staff", wordingVersion: "mau-1" })));
 
   const pa = r.portalAccount;
   await tx
@@ -728,6 +728,27 @@ async function seedMakeupWithheld(tx: Tx, t: SeedTenant): Promise<void> {
       reason: "disabled",
     });
   }
+}
+
+/**
+ * The parent linked to Zalo (seedInbound) agreed to messages and data use for each child who has no consent yet
+ * (#136: without both, no question is asked and no text is read by AI).
+ */
+function inboundConsents(t: SeedTenant): SeedTenant["records"]["consents"] {
+  const r = t.records;
+  const { link } = sentMessageSeed(t);
+  const recordedByUserId = t.users.find((u) => u.role === "owner")!.id;
+  return r.studentGuardians
+    .filter((l) => l.guardianId === link.guardianId && !r.consents.some((c) => c.studentId === l.studentId))
+    .flatMap((l) =>
+      (["messages", "data_use"] as const).map((scope) => ({
+        studentId: l.studentId,
+        guardianId: link.guardianId,
+        recordedByUserId,
+        scope,
+        decision: "granted" as const,
+      })),
+    );
 }
 
 async function seedInbound(tx: Tx, t: SeedTenant): Promise<void> {
