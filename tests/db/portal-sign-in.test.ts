@@ -1562,6 +1562,9 @@ describe("SECURITY DEFINER inventory", () => {
       // app no longer may (defaults row 35); the class_session policies still decide the details.
       // Signed-in staff (`user` actor) only: the owner role passes class_session_portal_read.
       "app_teacher_timetable(p_teacher_id uuid, p_from timestamp with time zone, p_to timestamp with time zone)",
+      // 0185 (#135, ADR 0027): the active center of a Zalo Official Account; the system actor without a
+      // tenant only (the signed webhook); one id or NULL.
+      "app_tenant_for_channel_account(p_channel text, p_account_id text)",
       // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
       "app_tenant_subdomain()",
       // 0050 (#122): the only writer of transfer and transfer_amount; creates the new enrolment.
@@ -1613,6 +1616,9 @@ describe("SECURITY DEFINER inventory", () => {
       // (no app grant on times_used), and its removal gives the use back.
       "enrolment_discount_guard()",
       "enrolment_discount_release()",
+      // 0185 (#135): trigger on a parent being merged; its Zalo links move to the kept parent (staff
+      // cannot read guardian_channel_link). Returns nothing. Not executable by the app.
+      "guardian_channel_link_follow_merge()",
       // 0051_leads_promotions (#75): the `created` history row of a new lead.
       "lead_created_event()",
       // 0086 (#76): busy slots of approved leave parts (whole local days, branch of the part, no

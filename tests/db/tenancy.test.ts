@@ -28,8 +28,8 @@ const PRE_SIGN_IN_ONLY = [
   "staff_invitation_token",
 ];
 
-/** Tables only the `system` actor (jobs) reads: no staff context, the owner included, sees a row (0162). */
-const SYSTEM_ONLY = ["message_channel_credential"];
+/** Tables only the `system` actor (jobs) reads: no staff context, the owner included, sees a row (0162, 0185). */
+const SYSTEM_ONLY = ["guardian_channel_link", "message_channel_credential"];
 
 const ctxFor = (t: typeof A): RequestContext => {
   const owner = t.users.find((u) => u.role === "owner")!;

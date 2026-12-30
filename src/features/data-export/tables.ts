@@ -89,6 +89,8 @@ export const DATA_EXPORT_TABLES = {
   exercise: exportAll,
   follow_up_task: exportAll,
   guardian: exportAll,
+  // #135 (0185): provider ids that mean something only to this app.
+  guardian_channel_link: { kind: "exclude", reason: "internal" },
   holiday: exportAll,
   import_job: { kind: "export", files: ["file_key", "error_file_key"] },
   import_mapping: exportAll,

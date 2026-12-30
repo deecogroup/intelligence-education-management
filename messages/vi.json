@@ -9181,7 +9181,10 @@
       "student_field_created": "Thêm trường thông tin thêm của học viên",
       "student_field_updated": "Sửa trường thông tin thêm của học viên",
       "student_field_archived": "Gỡ trường thông tin thêm của học viên",
-      "student_field_restored": "Khôi phục trường thông tin thêm của học viên"
+      "student_field_restored": "Khôi phục trường thông tin thêm của học viên",
+      "inbound_message_list_viewed": "Xem danh sách tin nhắn chưa khớp phụ huynh",
+      "inbound_message_reviewed": "Đổi trạng thái tin nhắn phụ huynh gửi đến",
+      "guardian_channel_linked": "Liên kết Zalo với phụ huynh"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -9236,7 +9239,8 @@
       "enrolment_gift": "Quà tặng",
       "referral": "Giới thiệu",
       "discount_request": "Đề xuất giảm giá",
-      "custom_field_definition": "Thông tin thêm của học viên"
+      "custom_field_definition": "Thông tin thêm của học viên",
+      "inbound_message": "Tin nhắn phụ huynh gửi đến"
     }
   },
   "assessments": {

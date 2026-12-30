@@ -36,6 +36,7 @@ import {
   enrolmentPrice,
   exercise,
   guardian,
+  guardianChannelLink,
   holiday,
   followUpTask,
   importJob,
@@ -758,6 +759,10 @@ async function seedInbound(tx: Tx, t: SeedTenant): Promise<void> {
       status: "needs_review",
     },
   ]);
+  // The first sender is a linked parent (0185); the second is unknown.
+  await tx
+    .insert(guardianChannelLink)
+    .values({ tenantId, channel: "zalo", externalUserId: `fake-zalo-user-${t.subdomain}-1`, guardianId: link.guardianId });
 }
 
 /** Expired sign-in rows so every table has data; their secrets were never kept. */
