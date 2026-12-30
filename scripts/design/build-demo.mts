@@ -27,6 +27,7 @@ import { writeMergeHintDemo } from "./demo-merge-hint.mts";
 import { writeSupportAccessDemo } from "./demo-support-access.mts";
 import { writeStudentFieldsDemo } from "./demo-student-fields.mts";
 import { writeCopyReviewDemo } from "./demo-copy-review.mts";
+import { writeZaloLinkingDemo } from "./demo-zalo-linking.mts";
 import { writeConsentDemo } from "./demo-consent.mts";
 import { DEMO_FORMAT, FORMAT_FILE } from "./demo-site.mts";
 import type { BrowserContext, Page } from "@playwright/test";
@@ -274,6 +275,7 @@ function assemble(manifest: Manifest) {
 
   // Design-only screens that are not in the app yet (#175, see DESIGN_ONLY_PAGES in demo-routes.mts).
   writeConsentDemo(OUT, BASE_PATH);
+  writeZaloLinkingDemo(OUT, BASE_PATH); // #137
   writeOwnerAlertsDemo(OUT, BASE_PATH); // #161
   writeWeeklySummaryDemo(OUT, BASE_PATH); // #162
   writeCostsMarginDemo(OUT, BASE_PATH); // #159
