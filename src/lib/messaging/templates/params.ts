@@ -162,6 +162,13 @@ export const TEMPLATE_PARAMS = {
     maxLength: 30,
     example: "đến hết ngày 10/01/2027",
   },
+  thong_tin_thieu: {
+    kind: "phrase",
+    description:
+      "What an absence message does not say yet, put together by the job (question about an absence): \"học viên\", \"ngày nghỉ\" and \"lý do\", in that order (\"ngày nghỉ và lý do\"). Read after \"cần biết thêm:\".",
+    maxLength: 30,
+    example: "ngày nghỉ và lý do",
+  },
   khoang_ngay: { kind: "date_range", description: "The week, Monday to Sunday.", maxLength: 18, example: "07/12 – 13/12/2026" },
   tien_da_thu: { kind: "money", description: "Cash collected in the week (Tiền đã thu).", maxLength: 20, example: `42.500.000${NBSP}₫` },
   so_tien_qua_han: { kind: "money", description: "Tuition overdue at the end of the week.", maxLength: 20, example: `3.000.000${NBSP}₫` },

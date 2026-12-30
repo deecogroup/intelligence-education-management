@@ -1252,6 +1252,13 @@ describe("SECURITY DEFINER inventory", () => {
     const pinned = ["search_path=pg_catalog, public, pg_temp"];
     const legacy = ["search_path=public, pg_temp"]; // 0002/0004/0005 helpers, reviewed then
     expect(r.map((f) => f.name)).toEqual([
+      // 0187 (#136): trigger; a conversation written by the system actor names a child of its parent and that
+      // child's report. Returns nothing. Not executable by the app.
+      "absence_conversation_system_links()",
+      // 0187 (#136, ADR 0030): the job that reads parents' Zalo messages (system actor only): the children of the
+      // parent with name, consent and session times; and the only path that records their report and confirmation.
+      "app_absence_candidates(p_guardian_id uuid, p_days integer)",
+      "app_absence_conversation_record(p_conversation_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_active_tenant_ids()",
       "app_analyze_import_tables()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",

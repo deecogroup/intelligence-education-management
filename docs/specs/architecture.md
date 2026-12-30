@@ -17,6 +17,7 @@ Decision records:
 - `docs/decisions/0024-teaching-margin.md` (Accepted) – known costs and teaching margin: formula, costs per course by direct attribution only, provisional months, who sees it
 - `docs/decisions/0020-zalo-oa-adapter.md` (Proposed) – Zalo channel: environment variables, one encrypted provider login per center, refresh lease, error codes to retry or fallback
 - `docs/decisions/0028-incoming-zalo-messages.md` (Proposed) – incoming Zalo messages: one signed address for all centers, center found from the OA id, stored once, matched by link only, quick-reply format, simulator
+- `docs/decisions/0030-absence-messages-ai.md` (Proposed) – parents' absence messages read by AI: three switches, no provider yet, what is sent, at most two questions, when staff take over
 
 ## 1. Tenancy model
 
@@ -4634,7 +4635,7 @@ deleted by a rollback) and restores verbatim `follow_up_task_guard` (0050),
 | `assessment` | branch (the student's at entry) | owner, branch manager, sales, accountant; teachers for students of their classes; from `0147` the teacher of a booked placement test for its result | INSERT: class teacher (class tests only), sales (placement only), owner, branch manager, the placement test's teacher (that test's result, `app_teacher_placement_writer`, `0147`); UPDATE/DELETE: owner, branch manager any, a teacher or salesperson only what they entered (`app_can_change_assessment`; the placement test's teacher while still on the booking) |
 | `placement_test` (`0147`, #165) | branch (the booking's = the lead's) | owner, branch manager, sales, accountant; the booking's teacher | INSERT: owner, branch manager, sales (`app_can_write_student_records`); never UPDATE/DELETE (cancel the booking) |
 | `inbound_message` | tenant (branch unknown before matching) | `app_can_see_family_message` | INSERT `system` only; UPDATE (match, status) by readers |
-| `absence_conversation` | tenant | same | INSERT `system` only; staff resolve (state, student, report) |
+| `absence_conversation` | tenant | same | INSERT `system` only, naming only the parent's own child (`0187`); staff resolve (state, student, report) |
 
 HR and teachers read no renewal, rule or credit (defaults rows 23, 42).
 
@@ -8359,6 +8360,93 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: absence conversations (issue #136, `drizzle/0187_absence_conversations.sql`, ADR `0030`)
+
+Journal idx 152, tag `0187_absence_conversations` (`when` 1799920000000, after `0186_inbound_zalo`, idx 151); snapshot
+`0187_snapshot.json` chained after `0186_snapshot.json`. Defaults rows 63, 480-485.
+
+> **#137 (`0187_zalo_linking`) was written at the same time.** The one that merges second is renumbered (file, down
+> script, tag, `when`, `rollback-NNNN.ts`), regenerates its snapshot, and repeats the other's new message type in: the five
+> `message_type` checks, `message_type_related_check`, `app_message_rules` and `app_message_related_holds`, up **and** down
+> (the down script restores the *other's* version, not 0186's). `app_message_type_allowed` is changed by #137 only.
+
+**Database (done).**
+- `absence_conversation.review_due_at` (required in `awaiting_reply`; partial index); `review_reason` is one of
+  `ABSENCE_REVIEW_REASONS` and required in `needs_review`. Staff cannot set `review_due_at`.
+- `inbound_message.process_attempts` (limit `INBOUND_MESSAGE_MAX_ATTEMPTS`, checked by the job).
+- `absence_conversation_system_links` (trigger): the system actor names only a child of the conversation's parent and a
+  report of that child (23514 `absence_conversation_student`, `absence_conversation_report`).
+- `app_absence_candidates(p_guardian_id uuid, p_days integer default 31)` (definer, `system` only, else 42501): the children
+  who are leads or enrolled: `student_id, branch_id, full_name, messages_consent, data_use_consent, session_starts[]`.
+- `app_absence_conversation_record(p_conversation_id, p_student_id, p_from, p_to, p_reason)` (definer, `system` only): one row
+  `outcome, absence_report_id, branch_id, class_session_ids, message_id`. Writes the `zalo` report, closes the conversation and
+  files the confirmation. Outcomes: `AbsenceRecordRow` in `types.ts`.
+- `absence_report_owner_insert` lets that function write; the app role as `system` still gets 42501.
+- Message type `absence_follow_up` (related `absence_conversation`, guardian, occasion `q1`..`q9`). `app_message_recipient`
+  allows it, and the confirmation of a `zalo` report, only for the parent who wrote, whatever `student.message_recipient` says.
+  `cancelled` when the conversation no longer waits for an answer.
+
+**Contracts (done).** `src/lib/ai/absence/types.ts` (adapter, input, strict output schema, limits),
+`src/features/absence-messages/types.ts` (draft, steps, job and delivery signatures, limits), `queues.ts`
+(`INBOUND_PROCESS_QUEUE`, `ABSENCE_SWEEP_QUEUE`, payload parser), template `absence_follow_up` and parameter `thong_tin_thieu`.
+
+```
+decideNextStep(draft: AbsenceDraft & { studentId?: string }, facts: { candidates; followUpsAsked; maxFollowUps; today; maxDaysAhead; now })
+    -> NextStep                                                                // absence-messages/decide.ts, pure
+processInboundMessages: ProcessInboundMessages; sweepAbsenceConversations: SweepAbsenceConversations   // service.ts
+readZaloReply: ReadZaloReply; replyButtons(...) -> ReplyButton[] (at most 5)   // reply.ts
+createAbsenceAi({ AI_PROVIDER, DEPLOY_ENV }) -> AbsenceAiProvider | null       // ai/absence/provider.ts, the only selector
+readAbsenceText: ReadAbsenceText; redactForAi(text) -> string                  // ai/absence/read.ts, redact.ts
+JobSender.sendInboundProcess(tx, { tenantId, guardianId }, startAfter)         // queue/jobs.ts
+```
+
+**Builder (`integrations-ai`), in this order; may be two PRs, 1-5 and 6-8.** Everything behind `FEATURE_ABSENCE_MESSAGES`.
+
+1. `env.ts`, `.env.example`: `FEATURE_ABSENCE_MESSAGES` (`off`) and `AI_PROVIDER` (only `fake`; unset = `fake` outside production,
+   `null` in production; `fake` in production = startup error naming the variable). Deployment files set neither for production.
+2. Settings `absence.ai_enabled` (boolean, false) and `absence.max_follow_ups` (integer 0-2, 2), group `support`. If that group has no
+   boolean setting yet, check that `saveCenterRules()` refuses it too. Seed: on for center A, off for B, and `data_use` and
+   `messages` consent for the linked parent's children.
+3. `src/lib/ai/absence/`: `provider.ts`, `fake.ts` (fixed phrases, no network), `read.ts` (race against the timeout **and** abort the signal; strict
+   parse; unknown `childRef` = `ai_error`), `redact.ts`. Given name = last word of the full name; two children with the same one get
+   an empty `givenName` (the AI cannot tell them apart, so we ask).
+4. `decide.ts`, `service.ts`: ADR §2-§5. Take the parent's advisory transaction lock first, then messages oldest first `FOR UPDATE`.
+   Transaction 3 re-checks message status and conversation `version`; if they changed, write nothing and send the job again.
+   - A quick reply's `studentId` must be among the candidates; if not, ignore that field. Dates and reason are taken as certain.
+   - Every handled message gets `absence_conversation_id` (when there is one) and its final status in the same transaction.
+   - Asking: `follow_ups_asked + 1`, `extracted.asked`, `review_due_at`, unsent earlier questions `cancelled`, then `message`
+     with `occasion q<n>`, `params { thong_tin_thieu }`. `student_id` is the known child, else the first candidate with `messages`
+     consent; `branch_id` is that child's.
+   - Recording: reason with `composeReason(choice, "", text)`; `other` is stored as its label. `absence.recorded` audit only for `recorded`.
+     `no_sessions`: drop the dates and decide again. Map `not_found` to `no_child`, `invalid_range` to missing dates. `not_open`: write nothing.
+   - The AI limit per parent (20 in 24 h) counts `inbound_message` rows with `process_attempts > 0` and a text body.
+   - Queue alerts and logs carry ids and codes only. Never the text, names, draft or AI answer.
+5. `store.ts`: after a matched `received` row is really inserted and the flag is on, send the job in a savepoint with `startAfter` 10 s. A
+   failure is counted, not thrown. `/dev/zalo-inbound` uses the same function. `message-worker.ts`: work both queues, schedule the sweep,
+   unschedule it while the flag is off. The sweep moves `received` messages older than
+   24 hours to `needs_review` without reading them, so nobody gets an answer to an old message when the flag is switched on.
+6. `deliver.ts`, `rules.ts`: call `readZaloReply` in transaction 1. `decideRules` gets `fresh`: true skips the quiet-hours hold only.
+   `absence_follow_up` uses the `zalo` route only and fails `channel_not_configured` without a Zalo user; it never falls back to SMS.
+   Buttons are rebuilt from the conversation at sending, not stored. Pass `zaloUserId` instead of the fixed `null`.
+7. `channels.ts` (`QueueChannelMessage.buttons`), `zalo/client.ts` and `channel.ts`: `sendFollowerText` with buttons becomes a button template
+   message. A follower message stays refused outside production. The fake channel keeps the buttons for `/dev/outbox`, which shows them.
+8. `vi.json`: titles of the reason and date buttons and of the form link. Hide the new type in message settings and the log filter
+   while the flag is off. Ask `ux-content` to review the wording of the question and the buttons.
+
+Not in #136: any screen for staff, the roster mark, a real provider.
+
+**Tests to add.** Unit: the env matrix (production with `fake` refuses to start; unset gives no provider); every row of the ADR §4 table; the
+phrases of the fake; redaction (phones with dots and spaces, +84, links, emails); timeout with fake timers; an answer with extra keys, an unknown
+child or `to` before `from`; an instruction in the parent's text changes nothing but fields. DB (both centers): each acceptance criterion;
+two jobs at once record once; the provider receives exactly the keys of `AbsenceAiInput` and none of the seeded phones, ids or family names; no
+call when AI is off or one child lacks `data_use`; another family's child id in a button is ignored; two questions, then staff; no answer, then
+the sweep; quiet hours at 59 and 61 minutes; a question never reaches the SMS route; the job lost, then the sweep. Playwright (simulator):
+"which child?", press a button, one confirmation in the log, the absence on the student page; an ordinary message records nothing.
+
+Rollback refuses while a message, template or setting of the new type, or a conversation in `awaiting_reply`, exists. In tests `ROLLBACK_0187` /
+`REAPPLY_0187` are in `tests/db/rollback-0187.ts`; `ROLLBACK_0186` runs `ROLLBACK_0187` first and `REAPPLY_0186` re-applies it last.
+Tests: `tests/db/absence-conversations.test.ts`.
+
 ### Migrated: incoming Zalo messages (issue #135, `drizzle/0186_inbound_zalo.sql`, ADR `0028`)
 
 Journal idx 151, tag `0186_inbound_zalo` (`when` 1799840000000, after `0185_platform_actor_closed`, idx 150);
@@ -8392,7 +8480,7 @@ storeInboundMessage(tenantId, message: IncomingMessage, db?)
 
 Rollback refuses while an audit entry carries one of the new actions; the links go with the table. In tests
 `ROLLBACK_0186` / `REAPPLY_0186` are in `tests/db/rollback-0186.ts`; `ROLLBACK_0185` runs `ROLLBACK_0186` first and
-`REAPPLY_0185` re-applies it last. Tests: `tests/db/inbound-zalo.test.ts`.
+`REAPPLY_0185` re-applies it last. `ROLLBACK_0186` runs `ROLLBACK_0187` first. Tests: `tests/db/inbound-zalo.test.ts`.
 
 ### Migrated: weekly owner summary (issue #162, `drizzle/0183_owner_weekly_summary.sql`, ADR `0023`)
 
@@ -8466,7 +8554,7 @@ Rollback restores 0044's function and drops the policy; it never refuses, and it
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 

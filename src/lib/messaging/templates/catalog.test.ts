@@ -151,7 +151,9 @@ describe("message template catalog", () => {
       if (s.audience !== "owner") {
         expect(s.zalo, s.type).toMatch(/\nTrân trọng,\n\{ten_trung_tam\}$/);
         expect(s.sms, s.type).toMatch(/^\{ten_trung_tam\}: /);
-        expect(`${s.zalo}\n${s.sms}`, s.type).toMatch(/học viên \{ten_hoc_vien\}/i);
+        // The question about an absence may be asking which student, so it names none (ADR 0030).
+        if (s.type === "absence_follow_up") expect(s.params).not.toContain("ten_hoc_vien");
+        else expect(`${s.zalo}\n${s.sms}`, s.type).toMatch(/học viên \{ten_hoc_vien\}/i);
       }
       // A text sent to a guardian or the student addresses neither after the greeting.
       if (s.audience === "guardian_or_student") {

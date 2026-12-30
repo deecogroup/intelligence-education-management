@@ -1583,6 +1583,7 @@
     "types": {
       "absentNotice": "Thông báo vắng mặt",
       "absenceConfirmation": "Xác nhận báo vắng",
+      "absenceFollowUp": "Hỏi thêm về báo vắng",
       "lessonReportReady": "Thông báo báo cáo buổi học",
       "homeworkReminder": "Nhắc bài tập về nhà",
       "paymentReminder": "Nhắc đóng học phí",
@@ -7917,7 +7918,8 @@
       "schedule_change": "Thay đổi lịch học",
       "consent_request": "Xin đồng ý nhận tin",
       "trial_confirmation": "Xác nhận buổi học thử",
-      "class_change": "Chuyển lớp"
+      "class_change": "Chuyển lớp",
+      "absence_follow_up": "Hỏi thêm về báo vắng"
     },
     "channel": {
       "fake": "Thử nghiệm",
@@ -8084,6 +8086,7 @@
       "thoi_han_khoa": "Tình trạng khóa học hiện tại, ví dụ: còn lại 3 buổi",
       "han_uu_dai": "Thời hạn áp dụng mức học phí gia hạn",
       "khoang_ngay": "Tuần báo cáo (từ thứ Hai đến Chủ nhật)",
+      "thong_tin_thieu": "Phần còn thiếu trong tin nhắn báo vắng",
       "tien_da_thu": "Tiền đã thu trong tuần",
       "so_tien_qua_han": "Học phí quá hạn cuối tuần",
       "ty_le_chuyen_can": "Tỷ lệ chuyên cần của tuần",
@@ -8133,7 +8136,8 @@
       "schedule_change": "Thay đổi lịch học",
       "consent_request": "Xin đồng ý nhận tin",
       "trial_confirmation": "Xác nhận buổi học thử",
-      "class_change": "Chuyển lớp"
+      "class_change": "Chuyển lớp",
+      "absence_follow_up": "Hỏi thêm về báo vắng"
     },
     "button": {
       "approve": "Duyệt",

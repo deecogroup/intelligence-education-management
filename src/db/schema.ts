@@ -521,6 +521,33 @@ export type InboundMessageStatus = (typeof INBOUND_MESSAGE_STATUSES)[number];
  */
 export const ABSENCE_CONVERSATION_STATES = ["collecting", "awaiting_reply", "completed", "needs_review", "cancelled"] as const;
 export type AbsenceConversationState = (typeof ABSENCE_CONVERSATION_STATES)[number];
+/** Why a conversation went to the staff queue (0187, #136, ADR 0030 §5). Codes, never the parent's words. */
+export const ABSENCE_REVIEW_REASONS = [
+  /** No answer by `review_due_at`. */
+  "no_answer",
+  /** Still incomplete after the last question allowed. */
+  "follow_ups_used",
+  /** A child without `messages` consent: no question may be sent. */
+  "no_consent",
+  /** The parent has no enrolled child or lead. */
+  "no_child",
+  /** Several children or separate dates in one message. */
+  "several_absences",
+  /** The refusals of app_absence_conversation_record. */
+  "in_past",
+  "session_started",
+  "session_marked",
+  "no_sessions",
+  "too_far_ahead",
+  /** The AI did not answer within 10 seconds, failed, or answered nonsense. */
+  "ai_timeout",
+  "ai_error",
+  /** The job failed three times on the message. */
+  "internal_error",
+] as const;
+export type AbsenceReviewReason = (typeof ABSENCE_REVIEW_REASONS)[number];
+/** Tries to process one inbound message before it goes to staff (`inbound_message.process_attempts`). */
+export const INBOUND_MESSAGE_MAX_ATTEMPTS = 3;
 /**
  * Follow-up tasks (#118 overdue, renewal tasks of a `renewal` since 0063, referral reward tasks of a
  * `referral` since 0149, #149: give the referring family its reward).
@@ -4902,6 +4929,11 @@ export const MESSAGE_TYPES = [
    * new class and the first session of the new class still to come.
    */
   "class_change",
+  /**
+   * A question back to a parent whose Zalo message about an absence is incomplete (#136, migration 0187,
+   * ADR 0030): about the absence_conversation, occasion `q1`, `q2`. Filed by the system job only.
+   */
+  "absence_follow_up",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 /** Types sent without recorded `messages` consent (defaults row 27). One-time codes never queue. */
@@ -4931,6 +4963,7 @@ export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
  * `schedule_notice` (0133, #139: the schedule changes one staff member made within the combining
  * window; only the system job files messages about it). `class_enrolment` (0135, #378: a roster
  * place made by a move, i.e. with moved_from_id, of the student in the message's branch).
+ * `absence_conversation` (0187, #136): the message's student is a child of the conversation's parent.
  */
 export const MESSAGE_RELATED_TYPES = [
   "student",
@@ -4941,6 +4974,7 @@ export const MESSAGE_RELATED_TYPES = [
   "absence_report",
   "schedule_notice",
   "class_enrolment",
+  "absence_conversation",
 ] as const;
 export type MessageRelatedType = (typeof MESSAGE_RELATED_TYPES)[number];
 /**
@@ -4964,6 +4998,8 @@ export const MESSAGE_RELATED_TYPE_OF = {
   trial_confirmation: "class_session",
   /** 0135 (#378): the new place of a move; the old class through its moved_from_id. */
   class_change: "class_enrolment",
+  /** 0187 (#136). */
+  absence_follow_up: "absence_conversation",
 } as const satisfies Record<MessageType, MessageRelatedType>;
 /**
  * Which message types a signed-in staff role may enqueue (message_insert through
@@ -5464,6 +5500,11 @@ export const message = pgTable(
     check(
       "message_consent_request_check",
       sql`${t.messageType} <> 'consent_request' or ${t.recipientKind} = 'guardian'`,
+    ),
+    // 0187 (#136): a question goes to the parent who wrote, numbered by its occasion.
+    check(
+      "message_absence_follow_up_check",
+      sql`${t.messageType} <> 'absence_follow_up' or (${t.recipientKind} = 'guardian' and ${t.occasion} ~ '^q[1-9]$')`,
     ),
     check("message_related_type_check", sql`${t.relatedType} in (${inList(MESSAGE_RELATED_TYPES)})`),
     // Each type names its own kind of record (MESSAGE_RELATED_TYPE_OF): a payment or overdue
@@ -8202,15 +8243,17 @@ export const absenceConversation = pgTable(
     state: text("state").$type<AbsenceConversationState>().notNull().default("collecting"),
     /** The child, once known (must be linked to the guardian). */
     studentId: uuid("student_id"),
-    /** Fields read from the messages (student, dates or sessions, reason, confidence): a JSON object. */
+    /** Fields read from the messages: AbsenceDraft (src/features/absence-messages/types.ts), a JSON object. */
     extracted: jsonb("extracted").notNull().default(sql`'{}'::jsonb`),
     /** Follow-up questions sent so far (the limit is a setting, defaults row 63). */
     followUpsAsked: smallint("follow_ups_asked").notNull().default(0),
     /** The absence report recorded from it. */
     absenceReportId: uuid("absence_report_id"),
-    /** Why it went to the review queue (trimmed, 1-500 characters). */
-    reviewReason: text("review_reason"),
+    /** Why it went to the review queue: a code. */
+    reviewReason: text("review_reason").$type<AbsenceReviewReason>(),
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    /** 0187 (#136): an unanswered question goes to staff at this time (next class or 24 hours, whichever is first). */
+    reviewDueAt: timestamp("review_due_at", { withTimezone: true }),
     /** Set by the database when the state becomes completed or cancelled. */
     closedAt: timestamp("closed_at", { withTimezone: true }),
     /** Staff user who completed or cancelled it from the review queue, stamped. */
@@ -8261,8 +8304,14 @@ export const absenceConversation = pgTable(
     check("absence_conversation_follow_ups_check", sql`${t.followUpsAsked} between 0 and 20`),
     check(
       "absence_conversation_review_reason_check",
-      sql`${t.reviewReason} is null or (${t.reviewReason} = btrim(${t.reviewReason}) and char_length(${t.reviewReason}) between 1 and 500)`,
+      sql`(${t.reviewReason} is null or ${t.reviewReason} in (${inList(ABSENCE_REVIEW_REASONS)}))
+          and (${t.state} <> 'needs_review' or ${t.reviewReason} is not null)`,
     ),
+    // A question always has an end: no conversation waits for ever.
+    check("absence_conversation_review_due_check", sql`${t.state} <> 'awaiting_reply' or ${t.reviewDueAt} is not null`),
+    index("absence_conversation_tenant_review_due_idx")
+      .on(t.tenantId, t.reviewDueAt)
+      .where(sql`${t.state} = 'awaiting_reply'`),
     check(
       "absence_conversation_closed_check",
       sql`(${t.state} in ('completed', 'cancelled')) = (${t.closedAt} is not null)`,
@@ -8299,6 +8348,8 @@ export const inboundMessage = pgTable(
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
     status: text("status").$type<InboundMessageStatus>().notNull().default("received"),
     absenceConversationId: uuid("absence_conversation_id"),
+    /** 0187 (#136): how often the job started on this message (INBOUND_MESSAGE_MAX_ATTEMPTS). */
+    processAttempts: smallint("process_attempts").notNull().default(0),
     /** Staff user who last set the status, stamped (NULL when set by the system). */
     reviewedBy: uuid("reviewed_by"),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
@@ -8357,6 +8408,7 @@ export const inboundMessage = pgTable(
           and (${t.body} is null or char_length(${t.body}) between 1 and 5000)
           and (${t.payload} is null or jsonb_typeof(${t.payload}) = 'object')`,
     ),
+    check("inbound_message_process_attempts_check", sql`${t.processAttempts} between 0 and 20`),
     check("inbound_message_reviewed_check", sql`(${t.reviewedBy} is null) or (${t.reviewedAt} is not null)`),
   ],
 );

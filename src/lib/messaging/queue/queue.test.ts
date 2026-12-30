@@ -167,6 +167,8 @@ function renderValuesFor(type: MessageType): RenderValues {
       return { ...none, ...student };
     case "class_change":
       return { ...none, ...student, ...session, branchName: "Quận 1 (Mẫu)", previousClassName: "A0-02 (Mẫu)" };
+    case "absence_follow_up":
+      return { ...none, ...student };
   }
 }
 
@@ -202,6 +204,8 @@ describe("template values from the render read (#80 AC7)", () => {
     renewal_reminder: { zalo: "lien_ket", sms: null },
     schedule_change: { zalo: "lien_ket", sms: null },
     class_change: { zalo: "lien_ket", sms: null },
+    // Filled from message.params by the job (#136).
+    absence_follow_up: { zalo: "thong_tin_thieu", sms: "thong_tin_thieu" },
   };
   it.each(MESSAGE_TYPES)("%s renders as expected from its values", (type) => {
     const src = MESSAGE_TEMPLATE_SOURCES.find((s) => s.type === type)!;
