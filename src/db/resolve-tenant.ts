@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "./client";
+import type { CredentialChannel } from "./schema";
 
 /** What the app may know about a center before anyone signs in (drizzle/0002_resolve_tenant). */
 export type ResolvedTenant = {
@@ -46,4 +47,30 @@ export async function resolveTenantBySubdomain(
     logoUrl: r.logo_url,
     primaryColor: r.primary_color,
   };
+}
+
+/**
+ * The ACTIVE center that connected this provider account (Zalo: the Official Account id), WITHOUT
+ * tenant context (drizzle/0186, ADR 0028 §3): the webhook serves every center on one address. Call
+ * it only for a request whose signature was checked. Null for an unknown account and for a center
+ * that is suspended or closed; callers treat them alike. Runs its own transaction as the `system`
+ * actor with no tenant; the database refuses the lookup in any other context.
+ */
+export async function resolveTenantByChannelAccount(
+  channel: CredentialChannel,
+  accountId: string,
+  db: Db = getDb(),
+): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select
+        set_config('app.tenant_id', '', true),
+        set_config('app.actor_type', 'system', true),
+        set_config('app.user_id', '', true),
+        set_config('app.role', '', true),
+        set_config('app.branch_ids', '', true)`);
+    const rows = (await tx.execute(
+      sql`select app_tenant_for_channel_account(${channel}, ${accountId}) as id`,
+    )) as unknown as { id: string | null }[];
+    return rows[0]?.id ?? null;
+  });
 }

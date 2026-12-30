@@ -4950,3 +4950,18 @@ export async function deleteStudentFields(t: SeedCenter): Promise<void> {
     await q`delete from custom_field_definition where tenant_id = ${t.id}`;
   });
 }
+
+/**
+ * Removes what the Zalo simulator spec (#135) made: its messages (no role may delete them), the parent's test link,
+ * and the audit entry of linking (the 0186 rollback refuses while one exists).
+ */
+export async function deleteSimulatorData(t: SeedCenter, input: { guardianId?: string; marker: string }): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the simulator's rows (see .env.example)");
+  const sender = input.guardianId ? `sim-${input.guardianId}` : "";
+  await withRlsLifted(ownerUrl, ["audit_log", "guardian_channel_link", "inbound_message"], async (q) => {
+    await q`delete from inbound_message where tenant_id = ${t.id} and (sender_zalo_user_id = ${sender} or body like ${`%${input.marker}%`})`;
+    await q`delete from guardian_channel_link where tenant_id = ${t.id} and external_user_id = ${sender}`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action = 'guardian.channel_linked' and entity_id = ${input.guardianId ?? ""}`;
+  });
+}

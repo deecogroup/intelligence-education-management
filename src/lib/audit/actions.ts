@@ -940,6 +940,14 @@ export const AUDIT_ACTIONS = [
   "student_field.archived",
   /** A removed field was put back, with its values. */
   "student_field.restored",
+  // Messages parents send to the center's Zalo account (#135, migration 0186, ADR 0028). Never the
+  // text, the sender's Zalo id or a name. Receiving a message is not audited: the row is the record.
+  /** The owner opened the list of unmatched incoming messages (no entity). */
+  "inbound_message.list_viewed",
+  /** Staff set the status of an incoming message. Entity = the `inbound_message`. */
+  "inbound_message.reviewed",
+  /** A parent's Zalo user was linked (#137; the staging simulator). Entity = the `guardian`. */
+  "guardian.channel_linked",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -1150,6 +1158,7 @@ export const AUDIT_ENTITY_TYPES = [
   "referral",
   "discount_request",
   "custom_field_definition",
+  "inbound_message",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

@@ -74,6 +74,9 @@ export default defineConfig({
           // production build would otherwise count as production.
           DEPLOY_ENV: "test",
           OTP_CHANNEL: "fake",
+          // Incoming Zalo events (#135): public test-only values, so the signed webhook can be called.
+          ZALO_APP_ID: "fake-app",
+          ZALO_WEBHOOK_SECRET: "fake-webhook-secret-e2e",
           // Uploaded files go to a temporary directory (production builds refuse memory storage).
           FILE_STORAGE_DIR: process.env.FILE_STORAGE_DIR ?? path.join(tmpdir(), "iem-e2e-files"),
         },

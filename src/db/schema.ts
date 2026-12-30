@@ -5676,6 +5676,39 @@ export const messageChannelCredential = pgTable(
   ],
 );
 
+/**
+ * Which parent a provider's user is (issue #135, drizzle/0186_inbound_zalo.sql, ADR 0028): the Zalo
+ * user id Zalo gives a person for the center's Official Account. One user is one parent; a parent
+ * may have several. Found by the webhook to match an incoming message; written by the linking flow
+ * (#137) and the staging simulator. Read and written by the `system` actor only: staff learn
+ * whether a family is linked (#137), never the id. A merge of two parents moves the links to the
+ * kept one (trigger guardian_channel_link_follow_merge).
+ */
+export const guardianChannelLink = pgTable(
+  "guardian_channel_link",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<CredentialChannel>().notNull(),
+    /** The provider's id of the person, as `inbound_message.sender_zalo_user_id`. */
+    externalUserId: text("external_user_id").notNull(),
+    guardianId: uuid("guardian_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "guardian_channel_link_pkey", columns: [t.tenantId, t.channel, t.externalUserId] }),
+    foreignKey({
+      name: "guardian_channel_link_guardian_fk",
+      columns: [t.tenantId, t.guardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }).onDelete("cascade"),
+    index("guardian_channel_link_tenant_guardian_idx").on(t.tenantId, t.guardianId),
+    check("guardian_channel_link_channel_check", sql`${t.channel} in (${inList(CREDENTIAL_CHANNELS)})`),
+    check("guardian_channel_link_external_user_id_check", sql`${t.externalUserId} ~ '^[A-Za-z0-9_-]{1,100}$'`),
+  ],
+);
+
 // ---------------------------------------------------------------------------------------------
 // Staff messages (issue #178, drizzle/0112_staff_message.sql, ADR 0011 §9)
 // ---------------------------------------------------------------------------------------------
