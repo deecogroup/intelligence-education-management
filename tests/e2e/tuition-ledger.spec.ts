@@ -250,7 +250,9 @@ for (const role of ["hr", "teacher"] as const) {
     await signIn(page, baseURL, CENTER_A.label, role);
     // The teacher lands on the staff home too; open the menu on phones.
     if (!isDesktop(info)) await page.getByRole("button", { name: "Mở menu" }).click();
-    await expect(page.getByRole("navigation").getByRole("link", { name: "Học phí", exact: true }).first()).toBeVisible();
+    // The menu is there (Ghi danh is open to both roles), without Tuition (#658) and the ledger under it.
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Ghi danh", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Học phí", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Sổ học phí" })).toHaveCount(0);
     await page.goto(ledgerUrl(baseURL));
     await expect(page.getByText("Bạn không có quyền xem trang này")).toBeVisible();

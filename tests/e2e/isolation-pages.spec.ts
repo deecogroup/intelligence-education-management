@@ -446,9 +446,9 @@ for (const role of STAFF_ROLES) {
 
 // Issue #70: with Partial Prefetching a page request is rendered twice (the response and an
 // embedded runtime prefetch); the refusal must still be audited once per visit, whether the
-// page is loaded as a document or reached by a client-side navigation from the menu.
+// page is loaded as a document or reached by a client-side navigation.
 test("one refused visit writes exactly one permission.denied entry, by document load and by client navigation", async ({ browser, baseURL }, info) => {
-  // A section the teacher is refused and whose menu entry is still shown (Settings is hidden from teachers since #78).
+  // A section the teacher is refused; its menu entry is hidden since #658.
   desktopOnly(info);
   const ua = auditMarker();
   const context = await browser.newContext({ userAgent: ua });
