@@ -6,7 +6,7 @@ import { sectionSegments, type ShellKind } from "../../src/components/shells/nav
 import { can, type PermissionContext } from "../../src/lib/permissions/map";
 import { staffSectionPermission, type SectionPermission } from "../../src/lib/permissions/sections";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { auditMarker, deniedEntriesTagged, ensureAssessmentSheetFixture, ensureStatementFixture, newEntries, receiptOfEnrolment, SEED, seededLeavePartId, seededLeaveRequestId, seedUser } from "./db";
+import { deleteUnmatchedMessages, auditMarker, deniedEntriesTagged, ensureAssessmentSheetFixture, ensureStatementFixture, newEntries, receiptOfEnrolment, SEED, seededLeavePartId, seededLeaveRequestId, seedUser } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
 import { contentLoaded } from "./loaded";
 
@@ -162,6 +162,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/messages/[messageId]": { action: "read", resource: "message_log" },
   // Messages waiting for approval (issue #130): owner and branch managers; accountant, HR, sales and teachers are refused.
   "/staff/messages/approval": { action: "read", resource: "message_approval" },
+  "/staff/messages/unmatched": { action: "read", resource: "unmatched_messages" },
   // Message texts, Zalo ids and sending modes (issue #130): the owner only; everyone else (branch managers too) is refused.
   "/staff/settings/messages": { action: "read", resource: "message_templates" },
   "/staff/settings/messages/[type]": { action: "read", resource: "message_templates" },
@@ -374,6 +375,11 @@ const ctxOf = (role: string): PermissionContext => {
 async function settled(page: Page) {
   await expect(page.locator("main").getByRole("heading", { level: 1 }).or(page.getByText(FORBIDDEN_TEXT)).first()).toBeVisible();
 }
+
+// The owner's walk opens the unmatched messages list (#135): its audit entry would block a rollback of 0186.
+test.afterAll(async () => {
+  await deleteUnmatchedMessages(SEED.A, { marker: "isolation-pages-none", ids: [] });
+});
 
 test("discovery: every staff page declares its permission, the dynamic sections expand, and no dynamic page is left out", ({}, info) => {
   desktopOnly(info);

@@ -1,6 +1,13 @@
 # 0022 – Import of teachers, rooms and classes
 
-**Status:** Proposed (architect, issue #177). Only the owner can change this to Accepted.
+**Status:** Accepted in part by the architect on 2026-12-30, under the owner's delegation of technical
+decisions (issue #177). Rationale: it reuses the existing wizard with its check, undo and audit, and row-level
+security separates the kinds. This includes the 404 for another kind's job in §9: it shows no data and does not
+reveal that the job exists; such a request is not audited as refused.
+**Not accepted, open with the owner:** the business and access defaults it builds on, `defaults.md` rows 41 and
+424 (sales import classes), 422 (running classes, §5), 423 (teacher matching, §3), 425 (who sees a teacher's phone
+and email, §3), 427 (class maximum) and 428 (clashes and limits, §6 and §7). They stay as built until answered.
+Row 421 (day ranges, §4) was answered by the owner on 2026-12-30.
 
 ## Context
 

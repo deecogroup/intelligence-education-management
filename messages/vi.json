@@ -121,6 +121,7 @@
         "weeklySummary": "Báo cáo tuần",
         "studentFields": "Thông tin thêm của học viên",
         "messageApproval": "Chờ duyệt",
+        "messageUnmatched": "Tin nhắn chưa khớp phụ huynh",
         "messageSettings": "Mẫu tin nhắn",
         "reportsPromotions": "Ưu đãi và giới thiệu",
         "ownerApprovals": "Cần duyệt"
@@ -8141,6 +8142,48 @@
     },
     "zaloOnly": "Chỉ gửi qua Zalo",
     "inviteNote": "Gửi một lần cho mỗi phụ huynh, sau khi trung tâm ghi nhận đồng ý nhận tin cho học viên. Phụ huynh đã liên kết Zalo sẽ không nhận tin này. Tin chỉ nêu tên trung tâm."
+  },
+  "unmatchedMessages": {
+    "title": "Tin nhắn chưa khớp phụ huynh",
+    "intro": "Tin nhắn Zalo gửi tới trung tâm từ người gửi chưa được liên kết với phụ huynh nào. Đọc tin, xử lý ngoài hệ thống nếu cần, rồi bấm “Đã xử lý”.",
+    "columns": {
+      "receivedAt": "Nhận lúc",
+      "message": "Tin nhắn",
+      "status": "Trạng thái",
+      "actions": "Thao tác"
+    },
+    "status": {
+      "open": "Chưa xử lý",
+      "handled": "Đã xử lý"
+    },
+    "unsupported": "Hình ảnh hoặc tệp (không lưu)",
+    "absence": "Báo vắng",
+    "contact": {
+      "no_match": "Chia sẻ số điện thoại: không có phụ huynh nào dùng số này",
+      "ambiguous": "Chia sẻ số điện thoại: nhiều phụ huynh dùng số này",
+      "already_linked": "Chia sẻ số điện thoại: người gửi đã liên kết với phụ huynh khác",
+      "unproven": "Chia sẻ số điện thoại: chưa xác minh được số",
+      "invalid_phone": "Chia sẻ số điện thoại: số không hợp lệ"
+    },
+    "phone": "Số điện thoại: {phone}",
+    "linkCode": {
+      "expired": "Mã liên kết đã hết hạn",
+      "used": "Mã liên kết đã được người khác dùng",
+      "unknown": "Mã liên kết không đúng"
+    },
+    "dismiss": "Đã xử lý",
+    "dismissLabel": "Đã xử lý tin nhận lúc {time}",
+    "working": "Đang lưu…",
+    "done": "Đã đánh dấu là đã xử lý.",
+    "error": "Không lưu được. Vui lòng thử lại.",
+    "empty": {
+      "title": "Không có tin nhắn nào",
+      "description": "Tin nhắn từ người gửi chưa khớp phụ huynh sẽ hiện ở đây."
+    },
+    "page": {
+      "first": "Về đầu danh sách",
+      "next": "Xem thêm"
+    }
   },
   "messageApproval": {
     "title": "Chờ duyệt",
