@@ -110,7 +110,7 @@ describe("removeNames", () => {
   });
 
   it("ignores a suffix on a stored name: brackets, or a separator and what follows", () => {
-    for (const stored of ["Trần Thị Mai (Mẫu)", "Trần Thị Mai - 3A", "Trần Thị Mai, lớp 3A", "Trần Thị Mai / 3A", "Trần Thị Mai 3"]) {
+    for (const stored of ["Trần Thị Mai (Mẫu)", "Trần Thị Mai - 3A", "Trần Thị Mai, lớp 3A", "Trần Thị Mai / 3A", "Trần Thị Mai 3", "Trần Thị Mai 3A", "Trần Thị Mai-3A", "Trần Thị Mai -3A", "3A - Trần Thị Mai"]) {
       const r = run("Hôm nay Trần Thị Mai và Thị Mai làm tốt, Mai nhớ", [stored]);
       expect(r.text, stored).toBe("Hôm nay học viên và học viên làm tốt, học viên nhớ");
     }

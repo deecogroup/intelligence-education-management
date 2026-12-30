@@ -76,7 +76,8 @@ every text goes through two filters, in this order:
    - Given name alone: as a whole word with a capital letter, or in any case after "bé", "bạn", "em" or "cháu" unless
      "các" or "những" comes before ("các em mai nhớ…").
    - A stored name may carry a suffix: the bracketed part and anything after a separator (" - ", comma, slash, bar,
-     semicolon, colon) is ignored, and words without a letter are dropped ("Trần Thị Mai (Mẫu)", "Trần Thị Mai - 3A"
+     semicolon, colon, or a hyphen before a digit) is ignored, the first part with words is the name, and words without a
+     letter or with a digit (a class code) are dropped ("Trần Thị Mai (Mẫu)", "Trần Thị Mai 3A", "3A - Trần Thị Mai"
      are "Trần Thị Mai"). A bracketed name such as "(Tommy)" is a name of its own.
    - A one-letter given name ("Ý") is removed only after "bé", "bạn", "em" or "cháu", never on its own.
    - Each becomes "học viên". The answer says `namesRemoved: true`, and the screen tells the teacher.

@@ -34,19 +34,23 @@ type Span = { start: number; end: number };
 /**
  * Word lists of one stored name, in the text's NFC form. A stored name may carry a suffix: "Trần Thị Mai (Mẫu)" and
  * "Trần Thị Mai - 3A" are the name "Trần Thị Mai". The bracketed part is dropped, and so is anything after a separator
- * (" - ", a comma, a slash, a bar, a semicolon, a colon); words without a letter are dropped. A bracketed name such as
+ * (" - ", a hyphen before a digit, a comma, a slash, a bar, a semicolon, a colon); the first part with words is the name,
+ * and words without a letter or with a digit (a class code such as "3A") are dropped. A bracketed name such as
  * "(Tommy)" is a name of its own. A bracketed word without a letter or a marker such as "Mẫu" only costs a harmless
  * removal of that word.
  */
 function wordsOf(name: string): string[][] {
   const nfc = name.normalize("NFC");
   const bracketed = [...nfc.matchAll(/[(\[{]([^)\]}]*)[)\]}]/g)].map((m) => m[1]!);
-  const main = nfc.replace(/[(\[{][^)\]}]*[)\]}]?/g, " ").split(/\s+[-–—]+(?:\s+|$)|[,;|/:]/)[0] ?? "";
   const words = (t: string) =>
     t
       .split(/\s+/)
       .filter(Boolean)
-      .filter((w) => /\p{L}/u.test(w));
+      .filter((w) => /\p{L}/u.test(w) && !/\d/.test(w));
+  const parts = nfc
+    .replace(/[(\[{][^)\]}]*[)\]}]?/g, " ")
+    .split(/\s+[-–—]+(?:\s+|$)|\s*[-–—]+(?=\d)|[,;|/:]/);
+  const main = parts.find((p) => words(p).length > 0) ?? "";
   const lists = [words(main), ...bracketed.map((b) => words(b.split(/[,;|/:]/)[0] ?? ""))];
   return lists.filter((w) => w.length > 0 && !(w.length === 1 && MARKERS.has(fold(w[0]!))));
 }
