@@ -3817,6 +3817,8 @@ export const attendance = pgTable(
     note: text("note"),
     recordedBy: uuid("recorded_by"),
     recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When an excused mark was corrected to one that uses up a lesson; null: since `recordedAt`. Database-stamped (0190). */
+    countedAt: timestamp("counted_at", { withTimezone: true }),
     updatedBy: uuid("updated_by"),
     version: version(),
     updatedAt: updatedAt(),

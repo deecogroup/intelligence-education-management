@@ -560,7 +560,7 @@ Proposed with the design pages `/design/185/`; the product owner has not yet app
 | `supportAccess` | Truy cập hỗ trợ | Đăng nhập hộ, điều khiển từ xa | Settings menu entry and page of the center owner. |
 | `supportConsole` | Trang hỗ trợ | Trang admin | The platform staff screens on the admin host. |
 | `supportRequest` | Yêu cầu truy cập | Ticket | Verbs: Gửi yêu cầu truy cập · Rút yêu cầu · Duyệt · Từ chối. |
-| `supportRequestStatus` | Chờ duyệt · Đã duyệt · Đã hủy duyệt · Đã từ chối · Đã rút · Yêu cầu hết hạn · Đã kết thúc | | "Yêu cầu hết hạn" = no answer within 24 hours. "Đã hủy duyệt" = the center owner took the approval back before the visit was opened ("Hủy duyệt"); "Đã kết thúc" is only for a visit that was opened. |
+| `supportRequestStatus` | Chờ duyệt · Đã duyệt · Đã hủy duyệt · Đã từ chối · Đã rút · Yêu cầu hết hạn · Đã kết thúc | | "Yêu cầu hết hạn" = 24 hours passed without an answer, or approved but not opened in that time. "Đã hủy duyệt" = the center owner took the approval back before the visit was opened ("Hủy duyệt"); "Đã kết thúc" is only for a visit that was opened. |
 | `supportVisit` | Phiên hỗ trợ | Lượt truy cập, session | Verbs: Mở phiên · Kết thúc phiên (support) · Kết thúc ngay (center owner). Time used up: "Phiên đã hết giờ". |
 | `supportCode` | Mã nhân viên hỗ trợ | Tên nhân viên | For example HT-01; the center sees the code, not the name. |
 | `supportReason` | Kiểm tra gửi tin nhắn · Kiểm tra nhập từ Excel · Hỗ trợ thiết lập trung tâm · Việc khác | | Proposed closed list of reason categories; the written text is "Mô tả". |

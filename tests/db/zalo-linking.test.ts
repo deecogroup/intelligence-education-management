@@ -27,7 +27,7 @@ import {
 } from "@/lib/messaging/zalo-link/links";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0187, ROLLBACK_0187 } from "./rollback-0187";
-import { REAPPLY_0189, ROLLBACK_0189 } from "./rollback-0189";
+import { REAPPLY_0192, ROLLBACK_0192 } from "./rollback-0192";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -527,7 +527,7 @@ describe("the invitation", () => {
     }));
 });
 
-describe("clean-up of old codes (0189)", () => {
+describe("clean-up of old codes (0192)", () => {
   // As the owner role: the app role reads no code. The function is tested as the app role below. The seed has a
   // code of its own, which may be old: both cases clean up once first.
   const plant = (tx: Tx, t: SeedTenant, guardianId: string, ageDays: number, usedBy: string | null) =>
@@ -581,9 +581,9 @@ describe("clean-up of old codes (0189)", () => {
           )
         )[0];
       expect(await state()).toEqual({ fn: true, action: true });
-      await tx.execute(sql.raw(ROLLBACK_0189));
+      await tx.execute(sql.raw(ROLLBACK_0192));
       expect(await state()).toEqual({ fn: false, action: false });
-      await tx.execute(sql.raw(REAPPLY_0189));
+      await tx.execute(sql.raw(REAPPLY_0192));
       expect(await state()).toEqual({ fn: true, action: true });
       await as(tx, system(), () =>
         writeAudit(tx, {
@@ -599,8 +599,8 @@ describe("clean-up of old codes (0189)", () => {
         actor: "system",
         data: { channel: "zalo", previousAccountId: "fake-oa-1", accountId: "fake-oa-2", endedCount: 0 },
       });
-      await expect(tx.transaction((sp) => sp.execute(sql.raw(ROLLBACK_0189)))).rejects.toMatchObject({
-        cause: { message: expect.stringMatching(/message_channel.account_changed entries.*before rolling back 0189/) },
+      await expect(tx.transaction((sp) => sp.execute(sql.raw(ROLLBACK_0192)))).rejects.toMatchObject({
+        cause: { message: expect.stringMatching(/message_channel.account_changed entries.*before rolling back 0192/) },
       });
     }, owner.db));
 });

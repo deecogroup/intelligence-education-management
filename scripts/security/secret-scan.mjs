@@ -48,7 +48,7 @@ export const RULES = [
 
 /** A matched value that is clearly a placeholder or a documented fake. */
 const ALLOW_VALUE =
-  /^(?:dev_(?:app|owner)_pw|MatKhauMau#2026)$|^(?:db-)?test-only-|^https:\/\/oauth\.zaloapp\.com\/v4\/oa\/access_token$|^A?MatKhau(?:Cu|Moi|-)|^sai-mat-khau|^https?:\/\/(?:127\.0\.0\.1|localhost)|^abcdefghijklmnop|example|placeholder|changeme|change-me|your[-_]|xxxx|\*{3,}|<[^>]+>|\$\{|process\.env|fake|dummy|sample|redacted|not-a-secret|not-secret$|test[-_]?(?:secret|key|token|password)|^(?:secret|password|token)$/i;
+  /^(?:dev_(?:app|owner|support)_pw|MatKhauMau#2026)$|^(?:db-)?test-only-|^https:\/\/oauth\.zaloapp\.com\/v4\/oa\/access_token$|^A?MatKhau(?:Cu|Moi|-)|^sai-mat-khau|^https?:\/\/(?:127\.0\.0\.1|localhost)|^abcdefghijklmnop|example|placeholder|changeme|change-me|your[-_]|xxxx|\*{3,}|<[^>]+>|\$\{|process\.env|fake|dummy|sample|redacted|not-a-secret|not-secret$|test[-_]?(?:secret|key|token|password)|^(?:secret|password|token)$/i;
 const ALLOW_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\]|host|hostname|example\.(?:com|org|test)|[a-z0-9.-]*\.example|[a-z0-9.-]*\.invalid|[a-z0-9.-]*\.test)$/i;
 
 /** Early local compose file (user and password "app", in history only). */

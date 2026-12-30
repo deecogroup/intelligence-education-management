@@ -1,6 +1,6 @@
 {
   "id": "46eb2e83-4e01-46f1-850b-4b7d5e949e1b",
-  "prevId": "7136f478-2b23-43bd-b85d-15a02bf89a85",
+  "prevId": "8c436809-7d90-457e-883e-4ab3187aabb9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1541,6 +1541,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "counted_at": {
+          "name": "counted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "updated_by": {
           "name": "updated_by",

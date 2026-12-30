@@ -50,6 +50,7 @@ Decision records:
 |---|---|---|
 | `iem_owner` | `pnpm db:migrate`, `db:rollback`, `db:seed`, platform provisioning | Owns the schema and all objects. **Not** superuser, **no** `BYPASSRLS`. Because RLS is *forced*, it also sees no tenant rows without context. |
 | `iem_app` | The web app, workers, `pnpm test:db` | Only the DML grants listed in each migration. No DDL, no `BYPASSRLS`, cannot `SET ROLE iem_owner`. |
+| `iem_support` | Nothing yet (platform support access, ADR `0027`) | No table, column or sequence rights; no memberships; `USAGE` on `public` only. Cannot log in unless the bootstrap got a password. |
 
 On `tenant` the app has `SELECT` and a column-level `UPDATE` on the center's profile and
 branding only (`name`, `time_zone`, `locale`, `logo_url`, `primary_color`, `updated_at`).
@@ -711,7 +712,8 @@ active `teacher` profile (NULL for any other role), and the policies compare it 
 - Triggers: `class_guard` (course offered at the branch, teacher teaches there),
   `class_session_guard` (teacher and substitute teach at the branch; teacher-only "taught"
   change; `taught_at` stamping), `class_enrolment_course_guard` (the enrolment's course is
-  the class's course), `attendance_guard` (stamps `recorded_by`/`recorded_at` on insert and
+  the class's course), `attendance_guard` (stamps `recorded_by`/`recorded_at` on insert, `counted_at` when an excused
+  mark is corrected (`0190`) and
   `updated_by` on every write; on insert the session is not cancelled and the roster row
   covers the session's local date), `teacher_app_user_guard` and
   `app_user_teacher_role_guard` (a linked login keeps the role `teacher`),
@@ -8361,6 +8363,24 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: a corrected mark counts from the correction (issue #653, `drizzle/0190_correction_day_counts.sql`)
+
+Journal idx 154 (`when` 1800160000000), after `0188_absence_conversations`; snapshot `0190_snapshot.json` chained after
+`0188_snapshot.json` (one column). Number 0189 was held by another open pull request. Defaults row 337, decided by the
+owner on 2026-12-30.
+
+- **`attendance.counted_at`** (new, nullable): when a mark saved as excused was corrected to present, late or absent,
+  so when it began to use up a lesson. NULL: since `recorded_at`. The moment a mark was used is
+  `coalesce(counted_at, recorded_at)`, only for marks that are not excused.
+- **Only `attendance_guard` writes it** (0153's body, "0190" lines): cleared on insert, stamped on that correction, else
+  kept (a change between present, late and absent, a note, a merge). The app has no UPDATE right on it.
+- **Reader:** `app_promotion_conditions_core` (0180's body, "0190" line), for the day the last lesson was used up.
+  `jit = off` is in the header. Lessons left, earned tuition and reminders do not read it.
+
+Marks corrected before the migration keep counting from the first marking: `updated_at` also moves on a note, and only the
+day of the correction is affected. Recorded prices are not touched. Rollback restores both bodies, drops the column and
+never refuses; chain: `tests/db/rollback-0190.ts`, run first by `ROLLBACK_0188`. Tests: `tests/db/last-lesson-day.test.ts`.
+
 ### Migrated: absence conversations (issue #136, `drizzle/0188_absence_conversations.sql`, ADR `0030`)
 
 Journal idx 153, tag `0188_absence_conversations` (`when` 1800000000000, after `0187_zalo_linking`, idx 152); snapshot
@@ -8555,10 +8575,11 @@ Rollback refuses while an audit entry has a new action or a message, template or
 with the table. In tests `ROLLBACK_0187` / `REAPPLY_0187` are in `tests/db/rollback-0187.ts`; `ROLLBACK_0186` runs
 `ROLLBACK_0187` first and `REAPPLY_0186` re-applies it last. `ROLLBACK_0187` runs `ROLLBACK_0188` first. Tests: `tests/db/zalo-linking.test.ts`.
 
-### Migrated: clean-up of Zalo link codes (issue #137, `drizzle/0189_zalo_link_code_cleanup.sql`, ADR `0029`)
+### Migrated: clean-up of Zalo link codes (issue #137, `drizzle/0192_zalo_link_code_cleanup.sql`, ADR `0029`)
 
-Journal idx 154, tag `0189_zalo_link_code_cleanup` (`when` 1800080000000, after `0188_absence_conversations`, idx 153);
-snapshot `0189_snapshot.json` chained after `0188_snapshot.json`. The last schema change of #137.
+Journal idx 155, tag `0192_zalo_link_code_cleanup` (`when` 1800320000000, after `0190_correction_day_counts`, idx 154);
+snapshot `0192_snapshot.json` chained after `0190_snapshot.json`. Written as `0189` and renumbered when `0190` merged
+first; `0191` was held by other open pull requests. The last schema change of #137.
 
 - `app_guardian_link_code_cleanup() -> integer` (definer, `system` actor of a center, else 42501): deletes the center's codes
   made more than 30 days ago, used or not, and with them the Zalo ids in `used_by`. Links stay.
@@ -8586,8 +8607,8 @@ the worker also cancels a waiting invitation while the switch is off (its page w
 nothing when the worker has no Zalo channel at all. Creating a staff code is refused in production while no Official
 Account is connected.
 
-Rollback refuses while an audit entry has the new action. In tests `ROLLBACK_0189` / `REAPPLY_0189` are in
-`tests/db/rollback-0189.ts`; `ROLLBACK_0188` runs `ROLLBACK_0189` first and `REAPPLY_0188` re-applies it last. Tests:
+Rollback refuses while an audit entry has the new action. In tests `ROLLBACK_0192` / `REAPPLY_0192` are in
+`tests/db/rollback-0192.ts`; `ROLLBACK_0190` runs `ROLLBACK_0192` first and `REAPPLY_0190` re-applies it last. Tests:
 `tests/db/zalo-linking.test.ts`.
 
 ### Migrated: weekly owner summary (issue #162, `drizzle/0183_owner_weekly_summary.sql`, ADR `0023`)
@@ -8662,7 +8683,7 @@ Rollback restores 0044's function and drops the policy; it never refuses, and it
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0192, 0190, 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -8756,7 +8777,7 @@ PostgreSQL's JIT thresholds, so every call compiled it first, which took far lon
 signature and grants stay.
 
 **`CREATE OR REPLACE FUNCTION` drops the setting silently.** A later migration replacing this function carries the
-"0180" lines and also sets `jit = off` (next to `SET search_path`, or with the `ALTER FUNCTION` of `0182`).
+"0180" and "0190" lines and also sets `jit = off` (next to `SET search_path`, or with the `ALTER FUNCTION` of `0182`).
 Pinned by `tests/db/promotion-conditions-jit.test.ts` and the definer inventory in `tests/db/portal-sign-in.test.ts`.
 
 Rollback resets the setting and never refuses; chain: `tests/db/rollback-0182.ts` (`0183` first), run first by `ROLLBACK_0181`.
@@ -8800,7 +8821,7 @@ Journal idx 145 (`when` 1799360000000), after `0179_merge_keeps_custom_field_val
   n = lessons bought, over the marks (`recorded_at`) and make-up credits (`used_at`, `expired_at`) that
   `app_enrolment_sessions_left` counts. That day is `current_ends_on` (the pay-by day), or a stored end date before
   it; a later stored date no longer keeps a finished course open. A mark beyond the lessons bought moves nothing.
-  Correcting an excused mark keeps its first `recorded_at`. N not set: the stored end date alone, as before.
+  Since `0190` a mark corrected from excused counts from the correction (`counted_at`, above). N not set: the stored end date alone, as before.
 
 Recorded prices and lines are not written. No decision record: the rules are in the defaults register and no
 pattern changes. Rollback restores the three bodies (0176, 0139, 0063), drops the new function and never refuses;

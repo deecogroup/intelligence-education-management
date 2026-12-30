@@ -2032,7 +2032,7 @@ export const AUDIT_METADATA_SCHEMAS = {
   "guardian.link_code_created": {
     channel: z.enum(CREDENTIAL_CHANNELS),
   },
-  // Another Official Account (0189, #137). The account ids are the center's own and public (`https://zalo.me/<id>`),
+  // Another Official Account (0192, #137). The account ids are the center's own and public (`https://zalo.me/<id>`),
   // never a person's; the old one is kept nowhere else.
   "message_channel.account_changed": {
     channel: z.enum(CREDENTIAL_CHANNELS),

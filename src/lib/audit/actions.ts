@@ -955,7 +955,7 @@ export const AUDIT_ACTIONS = [
   "guardian.link_code_created",
   /**
    * The operator connected another Official Account for the center (`pnpm zalo:connect --change-account`,
-   * migration 0189): written on every change, also when no parent was linked. Entity = `tenant`, no branch.
+   * migration 0192): written on every change, also when no parent was linked. Entity = `tenant`, no branch.
    * Next to it, each parent whose link ended has a `guardian.channel_unlinked` entry.
    */
   "message_channel.account_changed",
