@@ -576,3 +576,8 @@ writes no entry. Center staff who are not the owner get an audited 403 on the se
 - 2026-12-30: After the review of PR #686, `0194` changed before its merge: closing an account also uses up its started
   checks, only the support functions can write `support.*` entries, a cursor opened before **End now** is refused (§6);
   notes for PR 6 (§13).
+- 2026-12-30: PR 6 of §13 done: the flag, the admin host, the support pool in `withTenant`, sign-in, setup, sign-out,
+  the fresh-code check for PR 8 (`features/support-access/admin/step-up.ts`), the operator script and
+  `docs/runbooks/support-access.md`. `/admin` shows only its title and the approval rule until PR 8. A change of
+  `ADMIN_TOTP_KEY` does not re-encrypt stored secrets (the support login has no function for it): accounts are reset.
+

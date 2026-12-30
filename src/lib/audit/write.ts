@@ -98,6 +98,8 @@ async function insertAudit(tx: Tx, entry: AuditEntry, tenantId: string | null): 
 }
 
 function auditRow(entry: AuditEntry, tenantId: string | null) {
+  // Support entries are written by the database functions of ADR 0027 alone (§6).
+  if (entry.actor?.type === "platform") throw new Error("the platform actor's audit entries are written by the database");
   const e = entrySchema.parse(entry);
   const entityId = e.entityId ?? null;
   if (entityId !== null && containsPersonalData(entityId)) {
@@ -172,6 +174,7 @@ export async function audit(
   metadata?: Record<string, unknown>,
   options: { tx?: Tx; request?: AuditRequest; branchId?: string | null; actor?: AuditActor } = {},
 ): Promise<void> {
+  if (actorTypeOf(ctx) === "platform") throw new Error("a platform support context cannot write audit entries");
   const entry: AuditEntry = {
     action,
     entityType: entity,

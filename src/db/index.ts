@@ -13,6 +13,6 @@ export {
   type SystemContext,
   type UserContext,
 } from "./context";
-export type { Tx } from "./client";
+export type { Db, Tx } from "./client";
 export * from "./schema";
 export { failedMessageCount, pingDatabase, queueSnapshot, workerHeartbeatAgeSeconds, type QueueSnapshot } from "./ops";

@@ -16,8 +16,8 @@ import { SESSION_TOKEN_HASH_PATTERN, STAFF_ROLES, type StaffRole } from "./schem
  *   every branch of the tenant. It does NOT reach credentials, sessions, codes or portal
  *   accounts. Build it with `withSystemActor()` (checks the tenant is active, loads branches).
  * - `platform`: support staff reading one view of one center (ADR 0027 §6). The database knows this
- *   actor on the `iem_support` login only (drizzle/0194). withTenant() still refuses the context:
- *   the support pool comes with ADR 0027 §13, PR 6.
+ *   actor on the `iem_support` login only (drizzle/0194). withTenant() runs it on that login, in a
+ *   READ ONLY transaction; the snapshot variants and audit() refuse it.
  *
  * There is no "no user" shape without an explicit actor type: a context with `userId: null`
  * must say whether it is `anonymous` or `system`, so a job can never run as a sign-in lookup.
@@ -101,12 +101,23 @@ export function anonymousContext(tenantId: string): AnonymousContext {
 
 /**
  * Transaction-local Postgres settings read by the RLS helper functions (drizzle/0001, 0194).
- * Throws for a malformed context and for `platform`, which needs the support pool.
+ * Throws for a malformed context. A `platform` context also sets the visit, the view and the session
+ * hash, which the support read functions check again.
  */
 export function contextSettings(ctx: RequestContext): Record<string, string> {
   const c = requestContextSchema.parse(ctx);
   if (c.actorType === "platform") {
-    throw new Error("platform support contexts are not available yet (ADR 0027 §13)");
+    return {
+      "app.tenant_id": c.tenantId,
+      "app.actor_type": c.actorType,
+      "app.user_id": "",
+      "app.role": "",
+      "app.branch_ids": "",
+      "app.platform_admin_id": c.platformAdminId,
+      "app.support_access_id": c.supportAccessId,
+      "app.support_view_id": c.supportViewId,
+      "app.admin_session_hash": c.adminSessionHash,
+    };
   }
   return {
     "app.tenant_id": c.tenantId,

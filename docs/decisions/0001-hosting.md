@@ -41,3 +41,7 @@ Staging is built first on **Microsoft Azure, Malaysia West (Kuala Lumpur)**. Thi
   Managed Postgres services, Azure Flexible Server among them, usually give no superuser (not verified
   on any provider). Before staging, the script needs a way to run there, and ADR 0027 §6 needs an
   amendment if the revoke is impossible.
+- 2026-12-30: ADR 0027 PR 6 (#185). New cost and setup for support access, on any provider: a second
+  instance of the web image for `admin.<domain>` (small; can scale to zero), three more secrets
+  (`DATABASE_SUPPORT_URL`, `ADMIN_TOTP_KEY`, `ADMIN_HMAC_KEY`), and a database login that must be refused by
+  every other database of its server (`docs/runbooks/support-access.md`). No provider-specific dependency.

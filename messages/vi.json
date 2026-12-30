@@ -11323,5 +11323,44 @@
       "title": "Chưa liên kết được",
       "body": "Trung tâm chưa kết nối Zalo. Vui lòng liên hệ trung tâm."
     }
+  },
+  "supportAdmin": {
+    "title": "Trang hỗ trợ",
+    "signOut": "Đăng xuất",
+    "signIn": {
+      "title": "Đăng nhập trang hỗ trợ",
+      "intro": "Dành cho nhân viên hỗ trợ của nền tảng. Nhân viên trung tâm đăng nhập tại địa chỉ riêng của trung tâm.",
+      "email": "Email",
+      "password": "Mật khẩu",
+      "code": "Mã xác nhận",
+      "codeHint": "6 chữ số trong ứng dụng tạo mã trên điện thoại.",
+      "submit": "Đăng nhập",
+      "submitting": "Đang đăng nhập…",
+      "error": "Email, mật khẩu hoặc mã xác nhận không đúng. Vui lòng thử lại.",
+      "locked": "Có quá nhiều lần thử đăng nhập. Vui lòng đợi 15 phút rồi thử lại. Nếu vẫn không được, liên hệ người vận hành hệ thống.",
+      "noReset": "Quên mật khẩu hoặc mất điện thoại: liên hệ người vận hành hệ thống. Không có đặt lại qua email."
+    },
+    "setup": {
+      "title": "Thiết lập tài khoản hỗ trợ",
+      "intro": "Liên kết này dùng một lần và hết hạn sau 30 phút.",
+      "step1": "Bước 1: Đặt mật khẩu",
+      "password": "Mật khẩu mới",
+      "passwordHint": "Từ 14 đến 128 ký tự.",
+      "step2": "Bước 2: Thêm vào ứng dụng tạo mã",
+      "step2Hint": "Mở ứng dụng tạo mã trên điện thoại, chọn thêm tài khoản rồi nhập khóa thiết lập dưới đây.",
+      "key": "Khóa thiết lập",
+      "open": "Mở bằng ứng dụng tạo mã",
+      "code": "Mã xác nhận",
+      "codeHint": "Nhập 6 chữ số ứng dụng đang hiện để hoàn tất.",
+      "submit": "Kích hoạt tài khoản",
+      "submitting": "Đang kích hoạt…",
+      "codeError": "Mã xác nhận không đúng. Vui lòng nhập mã mới nhất trong ứng dụng.",
+      "expiredTitle": "Liên kết không còn dùng được",
+      "expiredBody": "Liên kết đã hết hạn hoặc đã được dùng. Liên hệ người vận hành hệ thống để nhận liên kết mới."
+    },
+    "home": {
+      "title": "Yêu cầu truy cập",
+      "approvalRule": "Bộ phận hỗ trợ chỉ xem được dữ liệu sau khi chủ trung tâm duyệt. Mỗi phiên cần một yêu cầu riêng, không gia hạn được."
+    }
   }
 }

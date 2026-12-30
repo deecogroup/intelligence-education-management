@@ -38,6 +38,9 @@ export const EMAIL_DRIVER_VALUES = ["fake", "smtp"] as const;
  */
 export const DEV_EMAIL_HMAC_KEY = "iem-development-only-email-hmac-key-not-secret";
 
+/** Public development key for the support sign-in digests (ADR 0027). Development and test only. */
+export const DEV_ADMIN_HMAC_KEY = "iem-development-only-admin-hmac-key-not-secret";
+
 /**
  * Public development key for portal one-time code hashes (ADR 0010). Used only in development
  * and test deployments; staging and production need OTP_HMAC_KEY whenever codes are enabled.
@@ -153,6 +156,30 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_NEXT_LEVEL must be on or off" })),
+    // Platform support access (#185, ADR 0027): "on" opens the center owner's screens (PR 7) and lets an
+    // instance with ADMIN_HOST=on serve the admin host. Off by default: the admin host is then "not found".
+    FEATURE_SUPPORT_ACCESS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_SUPPORT_ACCESS must be on or off" })),
+    // Whether this instance serves `admin.<root domain>`. Only such an instance gets the three settings below.
+    ADMIN_HOST: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "ADMIN_HOST must be on or off" })),
+    // The support login (iem_support): no table rights, only the functions of ADR 0027 §11. Admin instance only.
+    DATABASE_SUPPORT_URL: z.string().url().optional(),
+    // 32 random bytes, base64: encrypts the support accounts' second-factor secrets. _PREVIOUS only decrypts,
+    // during a key change. Admin instance only; never the worker. Secret store.
+    ADMIN_TOTP_KEY: z.string().trim().min(1).optional(),
+    ADMIN_TOTP_KEY_PREVIOUS: z.string().trim().min(1).optional(),
+    // HMAC key for the email and IP digests of support sign-ins. At least 32 characters. Not AUTH_EMAIL_HMAC_KEY,
+    // so support rows cannot be matched with sign-ins at centers. Admin instance only. Secret store.
+    ADMIN_HMAC_KEY: z.string().min(32, "ADMIN_HMAC_KEY must be at least 32 characters").optional(),
     // Make-up scheduling (#126): "on" shows "Xếp lịch học bù" on the student profile and the teacher's
     // separate make-up sheet. Off by default; the schedule, unbook and booking-mark actions then
     // answer not found. The attendance save's make-up sync is always on.
@@ -503,6 +530,8 @@ const schema = z
       APP_ROOT_DOMAIN: value.APP_ROOT_DOMAIN ?? DEV_ROOT_DOMAIN,
       TRUSTED_PROXY_HOPS: value.TRUSTED_PROXY_HOPS ?? 0,
       AUTH_EMAIL_HMAC_KEY: value.AUTH_EMAIL_HMAC_KEY ?? DEV_EMAIL_HMAC_KEY,
+      /** null only outside development and test without the variable (refused when ADMIN_HOST=on). */
+      ADMIN_HMAC_KEY: value.ADMIN_HMAC_KEY ?? (devLike ? DEV_ADMIN_HMAC_KEY : null),
       AUTH_INSECURE_DEV_COOKIE: value.AUTH_INSECURE_DEV_COOKIE === "1",
       /** null = no delivery channel (production until Zalo/SMS exist): messages fail `channel_not_configured`. */
       MESSAGE_CHANNEL: value.MESSAGE_CHANNEL ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
@@ -543,6 +572,21 @@ function validateZaloEnv(parsed: Pick<Env, (typeof ZALO_SETTINGS)[number] | "CHA
   }
 }
 
+/** ADMIN_HOST=on (ADR 0027 §9): the flag, the three secrets and, on real deployments, the client's address. */
+function validateAdminEnv(parsed: Env): void {
+  if (parsed.FEATURE_SUPPORT_ACCESS !== "on") throw new Error("ADMIN_HOST=on needs FEATURE_SUPPORT_ACCESS=on");
+  for (const name of ["DATABASE_SUPPORT_URL", "ADMIN_TOTP_KEY", "ADMIN_HMAC_KEY"] as const) {
+    if (!parsed[name]) throw new Error(`${name} is required when ADMIN_HOST=on`);
+  }
+  for (const name of ["ADMIN_TOTP_KEY", "ADMIN_TOTP_KEY_PREVIOUS"] as const) {
+    const value = parsed[name];
+    if (value !== undefined && !isCredentialKey(value)) throw new Error(`${name} must be 32 random bytes, base64 encoded`);
+  }
+  if (!isDevLike(parsed) && parsed.TRUSTED_PROXY_HOPS < 1) {
+    throw new Error("TRUSTED_PROXY_HOPS must be above 0 when ADMIN_HOST=on: the sign-in limits need the client address");
+  }
+}
+
 const LOCAL_HOSTS = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
@@ -578,6 +622,7 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     );
   }
   if (parsed.MESSAGE_CHANNEL === "zalo") validateZaloEnv(parsed);
+  if (parsed.ADMIN_HOST === "on") validateAdminEnv(parsed);
   if (parsed.AI_PROVIDER === "fake" && parsed.DEPLOY_ENV === "production") {
     throw new Error(
       "AI_PROVIDER=fake is not allowed when DEPLOY_ENV=production: parents' messages would be read by a test double. " +

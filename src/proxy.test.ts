@@ -354,3 +354,51 @@ describe("config.matcher", () => {
     });
   });
 });
+
+describe("the support host (ADR 0027 §4)", () => {
+  beforeEach(() => vi.mocked(resolveSite).mockReset());
+  const rewritten = (res: Response) => res.headers.get("x-middleware-rewrite")?.endsWith(NOT_FOUND_PATH) ?? false;
+  const COOKIE = "__Host-iem_admin_session=x";
+
+  it("serves only /admin/**, never cached or indexed", async () => {
+    mockSite({ kind: "admin" });
+    const res = await proxy(request("admin.localhost:3000", "/admin", COOKIE));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-robots-tag")).toContain("noindex");
+    for (const path of ["/login", "/staff", "/teacher", "/portal", "/l/abc", "/api/webhooks/zalo", "/dev/outbox", "/adminx", "/design-system"]) {
+      expect(rewritten(await proxy(request("admin.localhost:3000", path, COOKIE))), path).toBe(true);
+    }
+  });
+
+  it("sends / to /admin and anyone without the cookie to the sign-in page", async () => {
+    mockSite({ kind: "admin" });
+    expect((await proxy(request("admin.localhost:3000", "/"))).headers.get("location")).toBe("http://admin.localhost:3000/admin");
+    for (const cookie of [undefined, "__Host-iem_session=x", "__Host-iem_portal_session=x"]) {
+      const res = await proxy(request("admin.localhost:3000", "/admin", cookie));
+      expect(res.headers.get("location")).toBe("http://admin.localhost:3000/admin/sign-in");
+    }
+    expect((await proxy(request("admin.localhost:3000", "/admin/sign-in"))).headers.get("x-middleware-next")).toBe("1");
+    const setup = await proxy(request("admin.localhost:3000", "/admin/setup/token"));
+    expect(setup.headers.get("x-middleware-next")).toBe("1");
+    expect(setup.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("does not exist on any other host", async () => {
+    for (const site of [{ kind: "apex" }, { kind: "tenant", tenant: { ...tenant, isActive: true } }, { kind: "suspended", tenant }] as Site[]) {
+      for (const path of ["/admin", "/admin/sign-in", "/admin/setup/x"]) {
+        mockSite(site);
+        const res = await proxy(request("mau-a.localhost:3000", path, `${COOKIE}; __Host-iem_session=x`));
+        expect(rewritten(res), `${site.kind} ${path}`).toBe(true);
+      }
+    }
+  });
+
+  it("gives the admin cookie no access to a center's pages", async () => {
+    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+    for (const path of ["/staff", "/teacher", "/portal"]) {
+      const res = await proxy(request("mau-a.localhost:3000", path, COOKIE));
+      expect(res.headers.get("location"), path).toMatch(/\/(login|portal\/sign-in)$/);
+    }
+  });
+});

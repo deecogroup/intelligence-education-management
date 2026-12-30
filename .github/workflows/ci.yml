@@ -89,7 +89,7 @@ jobs:
     env:
       DATABASE_URL: postgres://iem_app:ci_app_pw@localhost:5432/iem
       DATABASE_OWNER_URL: postgres://iem_owner:ci_owner_pw@localhost:5432/iem
-      # Platform support role (ADR 0027); only tests/db/support-role.test.ts connects with it.
+      # Platform support role (ADR 0027): the support-* database tests connect with it.
       DATABASE_SUPPORT_URL: postgres://iem_support:ci_support_pw@localhost:5432/iem
     steps:
       - uses: actions/checkout@v4
@@ -144,6 +144,8 @@ jobs:
     env:
       DATABASE_URL: postgres://iem_app:ci_app_pw@localhost:5432/iem
       DATABASE_OWNER_URL: postgres://iem_owner:ci_owner_pw@localhost:5432/iem
+      # Platform support role (ADR 0027): the e2e server serves admin.localhost with it.
+      DATABASE_SUPPORT_URL: postgres://iem_support:ci_support_pw@localhost:5432/iem
       # Centers are served at <slug>.localhost:3000 (fake seed centers mau-a, mau-b).
       APP_ROOT_DOMAIN: localhost:3000
     steps:

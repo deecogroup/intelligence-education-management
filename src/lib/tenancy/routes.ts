@@ -49,3 +49,12 @@ export const ZALO_SIMULATOR_PATH = `${DEV_ONLY_PATH_PREFIX}/zalo-inbound`;
 export function isZaloSimulatorPath(pathname: string): boolean {
   return pathname === ZALO_SIMULATOR_PATH || pathname.startsWith(`${ZALO_SIMULATOR_PATH}/`);
 }
+
+/** The support host's pages (ADR 0027 §4): served on the `admin` host only, "not found" on every other host. */
+export const ADMIN_PATH = "/admin";
+export const ADMIN_SIGN_IN_PATH = `${ADMIN_PATH}/sign-in`;
+export const ADMIN_SETUP_PATH_PREFIX = `${ADMIN_PATH}/setup/`;
+
+export function isAdminPath(pathname: string): boolean {
+  return pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`);
+}

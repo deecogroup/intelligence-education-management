@@ -83,7 +83,7 @@ describe("contextSettings", () => {
     }
   });
 
-  it("represents a platform support view but refuses to run it (ADR 0027 §13)", () => {
+  it("represents a platform support view with its visit, view and session hash (ADR 0027 §11)", () => {
     const p: RequestContext = {
       actorType: "platform",
       tenantId: T,
@@ -96,7 +96,17 @@ describe("contextSettings", () => {
       adminSessionHash: "a".repeat(64),
     };
     expect(requestContextSchema.safeParse(p).success).toBe(true);
-    expect(() => contextSettings(p)).toThrow(/platform/);
+    expect(contextSettings(p)).toEqual({
+      "app.tenant_id": T,
+      "app.actor_type": "platform",
+      "app.user_id": "",
+      "app.role": "",
+      "app.branch_ids": "",
+      "app.platform_admin_id": U,
+      "app.support_access_id": T,
+      "app.support_view_id": B1,
+      "app.admin_session_hash": "a".repeat(64),
+    });
     for (const bad of [{ branchIds: [B1] }, { role: "owner" }, { supportViewId: undefined }, { adminSessionHash: "token" }]) {
       expect(requestContextSchema.safeParse({ ...p, ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
