@@ -36,7 +36,7 @@ async function MessageSettingsPageContent() {
     withTenant(session.ctx, (tx) => listMessageTypeSettings(session, { tx })),
     getTranslations("messageTemplates.types"),
   ]);
-  const edited = (m: (typeof types)[number]) => m.zalo.source === "override" || m.sms.source === "override";
+  const edited = (m: (typeof types)[number]) => m.zalo.source === "override" || m.sms?.source === "override";
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -58,6 +58,11 @@ async function MessageSettingsPageContent() {
                 <Badge variant={edited(m) ? "secondary" : "outline"} data-testid="type-source" data-source={edited(m) ? "override" : "builtin"}>
                   {edited(m) ? t("sourceEdited") : t("sourceBuiltin")}
                 </Badge>
+                {m.sms === null ? (
+                  <Badge variant="outline" data-testid="type-zalo-only">
+                    {t("zaloOnly")}
+                  </Badge>
+                ) : null}
               </span>
             </div>
             <Button asChild variant="outline" className="h-touch shrink-0 md:h-10">

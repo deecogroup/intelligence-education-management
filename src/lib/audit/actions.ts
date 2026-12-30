@@ -961,6 +961,12 @@ export const AUDIT_ACTIONS = [
   "absence_review.viewed",
   /** Staff closed a conversation without an absence. Entity = the `absence_conversation`. */
   "absence_review.dismissed",
+  /**
+   * The operator connected another Official Account for the center (`pnpm zalo:connect --change-account`,
+   * migration 0192): written on every change, also when no parent was linked. Entity = `tenant`, no branch.
+   * Next to it, each parent whose link ended has a `guardian.channel_unlinked` entry.
+   */
+  "message_channel.account_changed",
   // Platform support access (#185, migration 0194, ADR 0027 §8). Entity = the `support_access`. Written only by the
   // database functions of 0194. Never the written reason. The owner's alone (category `support`).
   /** Support asked for access. */

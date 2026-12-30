@@ -8366,8 +8366,8 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 
 ### Migrated: platform support access (issue #185, `drizzle/0194_support_access.sql`, ADR `0027`)
 
-Journal idx 156, tag `0194_support_access` (`when` 1800480000000, after `0191_absence_review`); snapshot `0194_snapshot.json`
-chained after `0191_snapshot.json`. 0192 and 0193 are left for open work; whichever merges later rechains. Owner: platform.
+Journal idx 157, tag `0194_support_access` (`when` 1800480000000, after `0192_zalo_link_code_cleanup`); snapshot `0194_snapshot.json`
+chained after `0192_snapshot.json`. 0193 is left for open work; whichever merges later rechains. Owner: platform.
 Rules, tables, functions and the order of work: ADR `0027`; row types and outcomes: `src/features/support-access/types.ts`.
 **Nothing calls it yet**, and `FEATURE_SUPPORT_ACCESS` comes with PR 6.
 
@@ -8383,7 +8383,7 @@ Rules, tables, functions and the order of work: ADR `0027`; row types and outcom
   the policy `audit_log_platform_insert` refuses them unless `current_user` is `iem_owner` (inside the functions).
 - **Locks,** in this order: `platform_admin` row, session, `support_access` row. The owner's functions take the last one only.
 - **Rollback** refuses while a `support.*` or `platform` audit entry exists. In tests `ROLLBACK_0194` / `REAPPLY_0194`
-  (`tests/db/rollback-0194.ts`) run first and last in `ROLLBACK_0191` / `REAPPLY_0191`. Tests that commit a visit must call
+  (`tests/db/rollback-0194.ts`) run first and last in `ROLLBACK_0192` / `REAPPLY_0192`. Tests that commit a visit must call
   `cleanUp()` of `tests/db/support-access-helpers.ts`, or every rollback test after them refuses.
 
 ### Migrated: absence review queue (issue #134, `drizzle/0191_absence_review.sql`, ADR `0030` §8)
@@ -8454,7 +8454,7 @@ approval" for `AUTOMATIC_ONLY_MESSAGE_TYPES`. `redact.ts` also removes digits se
 Linking the reply is not needed: the queue shows it beside the conversation.
 
 Rollback refuses while a note, a conversation with `questions_off` or one of the new audit entries exists. In tests `ROLLBACK_0191` / `REAPPLY_0191` are in
-`tests/db/rollback-0191.ts` (`0194` first); `ROLLBACK_0190` runs `ROLLBACK_0191` first and `REAPPLY_0190` re-applies it last. Tests: `tests/db/absence-review.test.ts`.
+`tests/db/rollback-0191.ts` (`0192` first); `ROLLBACK_0190` runs `ROLLBACK_0191` first and `REAPPLY_0190` re-applies it last. Tests: `tests/db/absence-review.test.ts`.
 
 ### Migrated: a corrected mark counts from the correction (issue #653, `drizzle/0190_correction_day_counts.sql`)
 
@@ -8671,6 +8671,42 @@ Rollback refuses while an audit entry has a new action or a message, template or
 with the table. In tests `ROLLBACK_0187` / `REAPPLY_0187` are in `tests/db/rollback-0187.ts`; `ROLLBACK_0186` runs
 `ROLLBACK_0187` first and `REAPPLY_0186` re-applies it last. `ROLLBACK_0187` runs `ROLLBACK_0188` first. Tests: `tests/db/zalo-linking.test.ts`.
 
+### Migrated: clean-up of Zalo link codes (issue #137, `drizzle/0192_zalo_link_code_cleanup.sql`, ADR `0029`)
+
+Journal idx 156, tag `0192_zalo_link_code_cleanup` (`when` 1800320000000, after `0191_absence_review`, idx 155);
+snapshot `0192_snapshot.json` chained after `0191_snapshot.json`. Written as `0189` and renumbered when `0190` and
+`0191` merged first. The last schema change of #137.
+
+- `app_guardian_link_code_cleanup() -> integer` (definer, `system` actor of a center, else 42501): deletes the center's codes
+  made more than 30 days ago, used or not, and with them the Zalo ids in `used_by`. Links stay.
+- Audit action `message_channel.account_changed`, entity `tenant`, no branch: `channel`, `previousAccountId`, `accountId`
+  (the center's own public ids), `endedCount`.
+
+**Contract for the builder (#137, invitation).**
+
+```
+// src/lib/messaging/zalo-link/links.ts, inside withSystemActor
+deleteOldLinkCodes(tx) -> number        // daily, for every active center, also while FEATURE_ZALO_LINKING is off
+// src/lib/messaging/credentials/store.ts, connect(): on every change of the account id, in the same transaction
+writeAudit(tx, { action: "message_channel.account_changed", entityType: "tenant", entityId: tenantId,
+                 metadata: { channel, previousAccountId, accountId, endedCount }, actor: { type: "system" } })
+```
+
+The type, its rules, the due list and the code of an invitation are complete in `0187`; the text, `{lien_ket_zalo}` and
+the job need no schema. The job takes `pg_try_advisory_xact_lock(hashtextextended('zalo_invites:' || tenant id, 0))` before
+`listZaloInvitesDue` and files in the same transaction. The text stored for approval goes through `redactLinkCodes` too:
+the CHECK on `message` refuses a code in any status.
+
+Built (#137, invitation): queues `zalo.invites` (every ten minutes, unscheduled with the switch off) and
+`zalo.code_cleanup` (daily) in `src/jobs/zalo-invites.ts`; the pickup in `deliver.ts`. Two choices beyond ADR `0029`:
+the worker also cancels a waiting invitation while the switch is off (its page would not exist), and the job files
+nothing when the worker has no Zalo channel at all. Creating a staff code is refused in production while no Official
+Account is connected.
+
+Rollback refuses while an audit entry has the new action. In tests `ROLLBACK_0192` / `REAPPLY_0192` are in
+`tests/db/rollback-0192.ts` (`0194` first); `ROLLBACK_0191` runs `ROLLBACK_0192` first and `REAPPLY_0191` re-applies it last. Tests:
+`tests/db/zalo-linking.test.ts`.
+
 ### Migrated: weekly owner summary (issue #162, `drizzle/0183_owner_weekly_summary.sql`, ADR `0023`)
 
 Journal idx 148, tag `0183_owner_weekly_summary` (`when` 1799600000000, after `0182_promotion_conditions_jit_off`,
@@ -8743,7 +8779,7 @@ Rollback restores 0044's function and drops the policy; it never refuses, and it
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0194, 0191, 0190, 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0194, 0192, 0191, 0190, 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -13865,7 +13901,8 @@ which calls `authorize`, runs one `withTenant` transaction, audits and returns `
    `ZNS_MAX_BODY_CHARS`; `smsSegments(renderAtMaxLength(body))` vs `SMS_MAX_SEGMENTS`). Owner only.
 2. `saveMessageTemplate(deps, ctx, { type, channel, body, zaloTemplateId?, expectedRevision })`:
    body NFC-normalised and trimmed, at most `MESSAGE_TEXT_MAX`; refuse with field errors:
-   `template.unknown_param` (placeholders not in the type's params, list the names),
+   `template.unknown_param` (placeholders not in the type's params, list the names), `template.missing_param` (a
+   parameter the type cannot do without, `REQUIRED_PARAMS`: `{lien_ket_zalo}` of `zalo_follow_invite`, #137),
    `template.stray_brace`, `template.too_long` (at maximum length, row 351), `template.link_in_sms`;
    `zaloTemplateId` only for `zalo`, pattern `^[A-Za-z0-9_-]{1,64}$`; when the Zalo body changes and
    no new id is given, the new revision has no id (row 352). In the transaction: advisory lock

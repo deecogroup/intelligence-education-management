@@ -169,3 +169,21 @@ test("/zalo without a code asks for one, and the root domain has no page", async
   const res = await page.goto(new URL("/zalo", baseURL).toString());
   expect(res?.status()).toBe(404);
 });
+
+test("the owner sees the invitation: a Zalo-only message type with its link parameter and no SMS text", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label);
+  await page.goto(url(baseURL, "/staff/settings/messages"));
+  const item = page.getByTestId("type-zalo_follow_invite");
+  await expect(item).toContainText("Mời theo dõi Zalo");
+  await expect(item.getByTestId("type-zalo-only")).toHaveText("Chỉ gửi qua Zalo");
+  await noOverflow(page);
+
+  await item.getByTestId("edit-zalo_follow_invite").click();
+  await expect(page.getByTestId("invite-note")).toBeVisible();
+  const zalo = page.getByTestId("editor-zalo");
+  await expect(zalo.getByTestId("editor-body")).toHaveValue(/Liên kết Zalo: \{lien_ket_zalo\}/);
+  await expect(zalo.getByTestId("param-lien_ket_zalo")).toBeVisible();
+  await expect(zalo.getByTestId("editor-zalo-only")).toBeVisible();
+  await expect(page.getByTestId("editor-sms")).toHaveCount(0);
+  await noOverflow(page);
+});

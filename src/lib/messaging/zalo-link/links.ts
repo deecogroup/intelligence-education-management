@@ -228,6 +228,15 @@ export async function createInviteLinkCode(
   return r?.expires_at ? { code, expiresAt: date(r.expires_at) } : null;
 }
 
+/**
+ * Housekeeping: deletes the center's codes made over 30 days ago, used or not, and with them the Zalo ids in
+ * `used_by`. Links stay. Returns how many went. Run it daily for every active center, whatever FEATURE_ZALO_LINKING says.
+ */
+export async function deleteOldLinkCodes(tx: Tx): Promise<number> {
+  const [r] = await rows<{ n: number }>(tx, sql`select app_guardian_link_code_cleanup() as n`);
+  return Number(r?.n ?? 0);
+}
+
 // ----- The public page /zalo ----------------------------------------------------------------------
 
 /**

@@ -5,7 +5,7 @@
 // needs a confirmation and each ended link is audited.
 import { sql } from "drizzle-orm";
 import { withSystemActor, type Tx } from "@/db";
-import { writeAuditMany } from "@/lib/audit/write";
+import { writeAudit, writeAuditMany } from "@/lib/audit/write";
 
 type Db = NonNullable<Parameters<typeof withSystemActor>[2]>;
 export type CredentialStoreDb = Db;
@@ -15,6 +15,8 @@ export const CREDENTIAL_CHANNEL = "zalo";
 export const REFRESH_LEASE_SECONDS = 60;
 /** An active login whose refresh token is older than this is refreshed by the sweep (ADR 0020 §4). */
 export const STALE_REFRESH_DAYS = 30;
+/** Audit rows per insert when an account change ends the links of many parents. */
+const AUDIT_CHUNK = 500;
 
 export type CredentialRow = {
   accountId: string;
@@ -162,12 +164,20 @@ export function createCredentialStore(deps: { db?: Db } = {}) {
     ): Promise<{ linksEnded: number }> {
       return run(tenantId, async (tx) => {
         const [current] = await rows(tx, sql`select account_id from message_channel_credential where channel = ${CREDENTIAL_CHANNEL} for update`);
+        const changed = current !== undefined && current.account_id !== v.accountId;
         let ended: { guardian_id: string }[] = [];
-        if (current && current.account_id !== v.accountId) {
+        if (changed) {
+          if (!changeAccount) {
+            const found = (await tx.execute(
+              sql`select 1 from guardian_channel_link where channel = ${CREDENTIAL_CHANNEL}`,
+            )) as unknown as unknown[];
+            throw new AccountChangeNotConfirmedError(current.account_id, found.length);
+          }
+          // Deleted here, before the account changes, so that what is counted and audited is what ended: the
+          // trigger on the account id then finds nothing left (it ends the codes).
           ended = (await tx.execute(
-            sql`select guardian_id from guardian_channel_link where channel = ${CREDENTIAL_CHANNEL}`,
+            sql`delete from guardian_channel_link where channel = ${CREDENTIAL_CHANNEL} returning guardian_id`,
           )) as unknown as { guardian_id: string }[];
-          if (!changeAccount) throw new AccountChangeNotConfirmedError(current.account_id, ended.length);
         }
         await tx.execute(
           sql`insert into message_channel_credential
@@ -182,16 +192,29 @@ export function createCredentialStore(deps: { db?: Db } = {}) {
                     access_token_expires_at = excluded.access_token_expires_at,
                     refreshed_at = excluded.refreshed_at, refresh_lease_id = null, refresh_lease_until = null`,
         );
-        await writeAuditMany(
-          tx,
-          [...new Set(ended.map((l) => l.guardian_id))].map((guardianId) => ({
-            action: "guardian.channel_unlinked" as const,
-            entityType: "guardian" as const,
-            entityId: guardianId,
-            metadata: { channel: "zalo", reason: "account_changed" },
-            actor: { type: "system" as const },
-          })),
-        );
+        if (changed) {
+          const parents = [...new Set(ended.map((l) => l.guardian_id))];
+          await writeAudit(tx, {
+            action: "message_channel.account_changed",
+            entityType: "tenant",
+            entityId: tenantId,
+            // No "link" or "parent" in a metadata key (isForbiddenMetadataKey).
+            metadata: { channel: CREDENTIAL_CHANNEL, previousAccountId: current.account_id, accountId: v.accountId, endedCount: parents.length },
+            actor: { type: "system" },
+          });
+          for (let i = 0; i < parents.length; i += AUDIT_CHUNK) {
+            await writeAuditMany(
+              tx,
+              parents.slice(i, i + AUDIT_CHUNK).map((guardianId) => ({
+                action: "guardian.channel_unlinked" as const,
+                entityType: "guardian" as const,
+                entityId: guardianId,
+                metadata: { channel: CREDENTIAL_CHANNEL, reason: "account_changed" },
+                actor: { type: "system" as const },
+              })),
+            );
+          }
+        }
         return { linksEnded: ended.length };
       });
     },

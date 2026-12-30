@@ -29,6 +29,7 @@ export const ERROR_CODES = [
   "students.consent_note_required",
   // Linking parents to Zalo (#137)
   "zalo_links.guardian_shared_other_branch",
+  "zalo_links.account_not_connected",
   // Consent withdrawal in the portal (#175)
   "consent.confirmation_required",
   "absences.invalid_range",
@@ -471,6 +472,7 @@ export const ERROR_CODES = [
   "assessments.student_branch",
   // Message templates (#130): the owner's text is refused with the field it is about
   "template.unknown_param",
+  "template.missing_param",
   "template.stray_brace",
   "template.too_long",
   "template.link_in_sms",
@@ -512,6 +514,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "students.consent_scope_required": 422,
   "students.consent_note_required": 422,
   "zalo_links.guardian_shared_other_branch": 422,
+  "zalo_links.account_not_connected": 422,
   "consent.confirmation_required": 400,
   "absences.invalid_range": 422,
   "absences.range_too_long": 422,
@@ -900,6 +903,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "assessments.has_results": 409,
   "assessments.student_branch": 409,
   "template.unknown_param": 422,
+  "template.missing_param": 422,
   "template.stray_brace": 422,
   "template.too_long": 422,
   "template.link_in_sms": 422,

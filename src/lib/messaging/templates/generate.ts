@@ -60,10 +60,11 @@ function lengthLine(channel: TemplateChannel, body: string): string {
 /** One Markdown file per message type. */
 export function templateDoc(s: MessageTemplateSource): string {
   const seeded = isSeededType(s.type);
-  const used = new Set([...placeholders(s.zalo), ...placeholders(s.sms)]);
+  const sms = s.sms ?? "";
+  const used = new Set([...placeholders(s.zalo), ...placeholders(sms)]);
   const params = (s.params as readonly TemplateParamName[]).map((name) => {
     const p = TEMPLATE_PARAMS[name];
-    const where = [placeholders(s.zalo).includes(name) && "Zalo", placeholders(s.sms).includes(name) && "SMS"]
+    const where = [placeholders(s.zalo).includes(name) && "Zalo", placeholders(sms).includes(name) && "SMS"]
       .filter(Boolean)
       .join(", ");
     return `| \`{${name}}\` | ${p.kind} | ${p.maxLength} | ${where || "—"} | ${p.description} | ${p.example.replace(/ /g, " ")} |`;
@@ -80,7 +81,7 @@ export function templateDoc(s: MessageTemplateSource): string {
     `| Sent when | ${s.trigger} |`,
     `| Related record | ${s.relatedType ? `\`${s.relatedType}\`` : "—"} |`,
     `| Audience | ${AUDIENCE[s.audience]} |`,
-    `| Stored as | ${seeded ? "`message_template_default` rows for `zalo` and `sms`, synced by `pnpm db:migrate`" : "Not stored: the type is not in the database yet"} |`,
+    `| Stored as | ${seeded ? `\`message_template_default\` ${s.sms === null ? "row for `zalo` (no SMS)" : "rows for `zalo` and `sms`"}, synced by \`pnpm db:migrate\`` : "Not stored: the type is not in the database yet"} |`,
     "",
     "## Zalo ZNS",
     "",
@@ -88,7 +89,7 @@ export function templateDoc(s: MessageTemplateSource): string {
     "",
     "## SMS",
     "",
-    fence(s.sms),
+    s.sms === null ? "None: this message goes by Zalo only." : fence(s.sms),
     "",
     "## Parameters",
     "",
@@ -99,13 +100,12 @@ export function templateDoc(s: MessageTemplateSource): string {
     "## Example (fake data)",
     "",
     fence(renderExample(s.zalo)),
-    "",
-    fence(renderExample(s.sms)),
+    ...(s.sms === null ? [] : ["", fence(renderExample(s.sms))]),
     "",
     "## Length",
     "",
     lengthLine("zalo", s.zalo),
-    lengthLine("sms", s.sms),
+    ...(s.sms === null ? [] : [lengthLine("sms", s.sms)]),
   ];
   if (used.size !== s.params.length) throw new Error(`${s.type}: params and texts disagree`);
   if (s.notes?.length) lines.push("", "## Open points", "", ...s.notes.map((n) => `- ${n}`));

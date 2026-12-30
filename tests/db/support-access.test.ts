@@ -457,7 +457,7 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support access (0194)", () => {
       await expect(c.owner.begin((q) => q.unsafe(ROLLBACK_0194))).rejects.toThrow(/platform support entries/);
     });
 
-    it("restores 0191's state; re-applying it, and the chain through 0191, end where they started", async () => {
+    it("restores 0192's state; re-applying it, and the chain through 0191, end where they started", async () => {
       await cleanUp(c.owner);
       const rolledBack: Record<string, unknown> = {};
       class Rollback extends Error {}
