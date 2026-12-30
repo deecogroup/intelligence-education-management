@@ -544,6 +544,8 @@ export const ABSENCE_REVIEW_REASONS = [
   "ai_error",
   /** The job failed three times on the message. */
   "internal_error",
+  /** 0191 (#678): the center switched the follow-up question off, so nothing more can be asked. */
+  "questions_off",
 ] as const;
 export type AbsenceReviewReason = (typeof ABSENCE_REVIEW_REASONS)[number];
 /** Tries to process one inbound message before it goes to staff (`inbound_message.process_attempts`). */
@@ -3817,6 +3819,8 @@ export const attendance = pgTable(
     note: text("note"),
     recordedBy: uuid("recorded_by"),
     recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When an excused mark was corrected to one that uses up a lesson; null: since `recordedAt`. Database-stamped (0190). */
+    countedAt: timestamp("counted_at", { withTimezone: true }),
     updatedBy: uuid("updated_by"),
     version: version(),
     updatedAt: updatedAt(),
@@ -4947,12 +4951,17 @@ export const MESSAGE_TYPES = [
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 /** Types sent without recorded `messages` consent (defaults row 27). One-time codes never queue. */
 export const CONSENT_EXEMPT_MESSAGE_TYPES = ["consent_request"] as const satisfies readonly MessageType[];
-/** Types only a system job files: refused to every staff role by app_message_type_allowed (0187). */
-export const SYSTEM_ONLY_MESSAGE_TYPES = ["zalo_follow_invite"] as const satisfies readonly MessageType[];
+/** Types only a system job files: refused to every staff role by app_message_type_allowed (0187, 0191). */
+export const SYSTEM_ONLY_MESSAGE_TYPES = ["zalo_follow_invite", "absence_follow_up"] as const satisfies readonly MessageType[];
 export type StaffFiledMessageType = Exclude<MessageType, (typeof SYSTEM_ONLY_MESSAGE_TYPES)[number]>;
 const STAFF_FILED_MESSAGE_TYPES = MESSAGE_TYPES.filter(
   (t): t is StaffFiledMessageType => !(SYSTEM_ONLY_MESSAGE_TYPES as readonly MessageType[]).includes(t),
 );
+/**
+ * Types that are never held for staff approval (0191, #678; CHECK message_setting_automatic_only_check): an approved
+ * question would reach the parent after it is outdated, or after the conversation ended. They can be switched off.
+ */
+export const AUTOMATIC_ONLY_MESSAGE_TYPES = ["absence_follow_up"] as const satisfies readonly MessageType[];
 /** message_setting.sending_mode (defaults row 53: every type `automatic` until the owner says). */
 export const MESSAGE_SENDING_MODES = ["automatic", "staff_approval"] as const;
 export type MessageSendingMode = (typeof MESSAGE_SENDING_MODES)[number];
@@ -5301,6 +5310,10 @@ export const messageSetting = pgTable(
     check(
       "message_setting_sending_mode_check",
       sql`${t.sendingMode} in (${inList(MESSAGE_SENDING_MODES)})`,
+    ),
+    check(
+      "message_setting_automatic_only_check",
+      sql`${t.messageType} not in (${inList(AUTOMATIC_ONLY_MESSAGE_TYPES)}) or ${t.sendingMode} = 'automatic'`,
     ),
   ],
 );
@@ -8326,6 +8339,11 @@ export const assessment = pgTable(
   ],
 );
 
+/** A staff note of the review queue (0191): null, or trimmed text of 1 to ABSENCE_REVIEW_NOTE_MAX characters. */
+export const ABSENCE_REVIEW_NOTE_MAX = 500;
+const reviewNoteRule = (col: AnyColumn) =>
+  sql`${col} is null or (${col} = btrim(${col}) and char_length(${col}) between 1 and ${sql.raw(String(ABSENCE_REVIEW_NOTE_MAX))})`;
+
 /**
  * An automatic absence report in progress (migration 0063, issue #115 for #136; spec 01
  * "AI follow-up"): one guardian's messages about an absence, the fields read from them, the
@@ -8361,6 +8379,8 @@ export const absenceConversation = pgTable(
     closedAt: timestamp("closed_at", { withTimezone: true }),
     /** Staff user who completed or cancelled it from the review queue, stamped. */
     resolvedBy: uuid("resolved_by"),
+    /** 0191 (#134): why staff dismissed it, in their words; required then, and fixed once it is closed. */
+    reviewNote: text("review_note"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -8415,6 +8435,7 @@ export const absenceConversation = pgTable(
     index("absence_conversation_tenant_review_due_idx")
       .on(t.tenantId, t.reviewDueAt)
       .where(sql`${t.state} = 'awaiting_reply'`),
+    check("absence_conversation_review_note_check", reviewNoteRule(t.reviewNote)),
     check(
       "absence_conversation_closed_check",
       sql`(${t.state} in ('completed', 'cancelled')) = (${t.closedAt} is not null)`,
@@ -8456,6 +8477,8 @@ export const inboundMessage = pgTable(
     /** Staff user who last set the status, stamped (NULL when set by the system). */
     reviewedBy: uuid("reviewed_by"),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /** 0191 (#134): a note staff wrote when they set the status; optional, kept only with a status change by staff. */
+    reviewNote: text("review_note"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -8493,6 +8516,11 @@ export const inboundMessage = pgTable(
     index("inbound_message_tenant_zalo_sender_idx")
       .on(t.tenantId, t.senderZaloUserId)
       .where(sql`${t.senderZaloUserId} is not null`),
+    // 0191 (#134): a parent's messages waiting for staff without a conversation (the review queue).
+    index("inbound_message_tenant_review_idx")
+      .on(t.tenantId, t.matchedGuardianId, t.receivedAt)
+      .where(sql`${t.status} = 'needs_review' and ${t.absenceConversationId} is null and ${t.matchedGuardianId} is not null`),
+    check("inbound_message_review_note_check", reviewNoteRule(t.reviewNote)),
     check("inbound_message_channel_check", sql`${t.channel} in (${inList(INBOUND_MESSAGE_CHANNELS)})`),
     check("inbound_message_status_check", sql`${t.status} in (${inList(INBOUND_MESSAGE_STATUSES)})`),
     check(

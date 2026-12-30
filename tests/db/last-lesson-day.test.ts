@@ -1,5 +1,5 @@
 // Early renewal through the whole day the last lesson is marked, and renewal tasks and reminders counted from
-// the end after pauses (issue #653, migration 0180; defaults rows 137, 337, 342, 343). Rolled-back transactions
+// the end after pauses (issue #653, migrations 0180 and 0190; defaults rows 137, 337, 342, 343). Rolled-back transactions
 // on the seeded database as the APP role; the owner role where a day has to pass (marks are stamped by the
 // database) or a migration is rolled back. Generated, fake data.
 import { randomUUID } from "node:crypto";
@@ -14,6 +14,8 @@ import { quotePrice } from "@/features/pricing/service";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0179, REAPPLY_0179, ROLLBACK_0179, UP_0179 } from "./rollback-0179";
 import { REAPPLY_0180, ROLLBACK_0180 } from "./rollback-0180";
+import { DOWN_0188, REAPPLY_0188, ROLLBACK_0188, UP_0188 } from "./rollback-0188";
+import { REAPPLY_0190, ROLLBACK_0190 } from "./rollback-0190";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -176,6 +178,17 @@ async function markedAgo(tx: Tx, sessionId: string, daysAgo: number) {
   await tx.execute(sql`alter table attendance enable trigger attendance_guard`);
 }
 
+/** The app's correction of a saved mark (attendance_guard stamps the moment). */
+const correct = (tx: Tx, sessionId: string, status: string) => tx.execute(sql`update attendance set status = ${status} where class_session_id = ${sessionId}`);
+/** Owner role only: the correction was made at `at`, an SQL timestamptz. */
+async function correctedAt(tx: Tx, sessionId: string, at: Q) {
+  await tx.execute(sql`alter table attendance disable trigger attendance_guard`);
+  await tx.execute(sql`update attendance set counted_at = ${at} where class_session_id = ${sessionId}`);
+  await tx.execute(sql`alter table attendance enable trigger attendance_guard`);
+}
+/** Local time `time` of the day `days` from today at the center. */
+const localTime = (t: string, days: number, time: string) => sql`((${plusDays(t, days)}::date + ${time}::time) at time zone 'Asia/Ho_Chi_Minh')`;
+
 /** A month course (3 months) ending `endIn` days from today before any pause (month ends may clamp it a little earlier). */
 async function monthCourse(tx: Tx, endIn: number) {
   const t = await todayOf(tx);
@@ -320,6 +333,150 @@ describe("courses sold by sessions: open through the day the last lesson is mark
     expect(r.paused).toEqual(NONE);
     const open = { id: r.m.id, ends: r.m.ends, open: null };
     expect(r.month).toEqual([open, open, NONE]);
+  });
+});
+
+describe("an excused last lesson corrected later counts from the day of the correction (0190, row 337)", () => {
+  /** Two lessons, the first present 14 days ago, the last saved as `last` 5 days ago. */
+  async function twoLessons(tx: Tx, last: string) {
+    const f = await lessonsCourse(tx, { lessons: 2, days: [-14, -5] });
+    await f.mark(0);
+    await f.mark(1, last);
+    await markedAgo(tx, f.lessons[0], 14);
+    await markedAgo(tx, f.lessons[1], 5);
+    return f;
+  }
+  const around = async (tx: Tx, f: { t: string; studentId: string }) => {
+    const out: Current[] = [];
+    for (const n of [-1, 0, 1]) out.push(await currentOf(tx, f.studentId, plusDays(f.t, n)));
+    return out;
+  };
+
+  it.each(["present", "late", "absent"])("excused, corrected to %s on day D: open on D - 1 and D with D as pay-by day, over on D + 1", async (status) => {
+    const r = await inRollback(async (tx) => {
+      await setting(tx, N_KEY, 2);
+      const promo = await earlyPromotion(tx);
+      const f = await twoLessons(tx, "excused");
+      const before = await currentOf(tx, f.studentId);
+      await correct(tx, f.lessons[1], status);
+      return {
+        f,
+        before,
+        days: await around(tx, f),
+        auto: await ticked(tx, f.studentId, promo),
+        oldDay: (await price(tx, f.studentId, promo, f.id, plusDays(f.t, -5))).refused,
+        saved: (await price(tx, f.studentId, promo, f.id, f.t)).refused,
+      };
+    }, "owner");
+    const on = (d: string) => ({ id: r.f.id, ends: r.f.t, open: d });
+    // Before the correction one lesson is left, none planned: its last day is the day asked about (0176).
+    expect(r.before).toEqual(on(r.f.t));
+    expect(r.days).toEqual([on(plusDays(r.f.t, -1)), on(r.f.t), NONE]);
+    expect(r).toMatchObject({ auto: true, oldDay: "enrolment_discount_condition_not_met", saved: null });
+  });
+
+  it("not corrected from excused: a change between present, late and absent, or a note, keeps the day of the first marking", async () => {
+    const r = await inRollback(async (tx) => {
+      await setting(tx, N_KEY, 2);
+      const f = await twoLessons(tx, "present");
+      const seen = [await around(tx, f)];
+      for (const status of ["late", "absent", "present"]) {
+        await correct(tx, f.lessons[1], status);
+        seen.push(await around(tx, f));
+      }
+      await tx.execute(sql`update attendance set note = 'Ghi chú mẫu' where class_session_id = ${f.lessons[1]}`);
+      seen.push(await around(tx, f));
+      return { f, seen, marked: await currentOf(tx, f.studentId, plusDays(f.t, -5)) };
+    }, "owner");
+    expect(r.seen).toEqual(Array(5).fill([NONE, NONE, NONE]));
+    expect(r.marked).toEqual({ id: r.f.id, ends: plusDays(r.f.t, -5), open: plusDays(r.f.t, -5) });
+  });
+
+  it("an earlier lesson corrected last uses up the course that day; excused again and corrected again counts from the last correction", async () => {
+    const r = await inRollback(async (tx) => {
+      await setting(tx, N_KEY, 2);
+      const f = await lessonsCourse(tx, { lessons: 2, days: [-14, -5] });
+      await f.mark(0, "excused");
+      await f.mark(1);
+      await markedAgo(tx, f.lessons[0], 14);
+      await markedAgo(tx, f.lessons[1], 5);
+      await correct(tx, f.lessons[0], "present");
+      const first = await around(tx, f);
+      await correctedAt(tx, f.lessons[0], sql`now() - interval '3 days'`);
+      const later = await around(tx, f);
+      await correct(tx, f.lessons[0], "late"); // not a new use: stays 3 days ago
+      const same = await around(tx, f);
+      await correct(tx, f.lessons[0], "excused");
+      await correct(tx, f.lessons[0], "present");
+      return { f, first, later, same, again: await around(tx, f) };
+    }, "owner");
+    const open = [plusDays(r.f.t, -1), r.f.t].map((d) => ({ id: r.f.id, ends: r.f.t, open: d }));
+    expect(r.first).toEqual([...open, NONE]);
+    expect(r.later).toEqual([NONE, NONE, NONE]);
+    expect(r.same).toEqual([NONE, NONE, NONE]);
+    expect(r.again).toEqual([...open, NONE]);
+  });
+
+  it("the day is the center's, not the UTC one: 00:05 counts as that day, 23:55 as the day before", async () => {
+    const r = await inRollback(async (tx) => {
+      await setting(tx, N_KEY, 2);
+      const f = await twoLessons(tx, "excused");
+      await correct(tx, f.lessons[1], "present");
+      await correctedAt(tx, f.lessons[1], localTime(f.t, 0, "00:05")); // 17:05 UTC the day before
+      const early = await around(tx, f);
+      await correctedAt(tx, f.lessons[1], localTime(f.t, -1, "23:55"));
+      return { f, early, late: await around(tx, f) };
+    }, "owner");
+    const yesterday = plusDays(r.f.t, -1);
+    expect(r.early).toEqual([{ id: r.f.id, ends: r.f.t, open: yesterday }, { id: r.f.id, ends: r.f.t, open: r.f.t }, NONE]);
+    expect(r.late).toEqual([{ id: r.f.id, ends: yesterday, open: yesterday }, NONE, NONE]);
+  });
+
+  it("the app cannot choose the moment: no update right, and an insert is cleared", async () => {
+    const r = await inRollback(async (tx) => {
+      const f = await lessonsCourse(tx, { lessons: 2, days: [-14, -5] });
+      await f.mark(0, "excused");
+      const at = async (i: number) => (await one<{ set: boolean }>(tx, sql`select counted_at is not null as set from attendance where class_session_id = ${f.lessons[i]}`)).set;
+      const update = await constraintOf(tx, sql`update attendance set counted_at = now() where class_session_id = ${f.lessons[0]}`);
+      await tx.execute(sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status, counted_at)
+                           select a.tenant_id, a.branch_id, ${f.lessons[1]}::uuid, a.class_id, a.class_enrolment_id, a.student_id, 'present', now() - interval '9 days'
+                             from attendance a where a.class_session_id = ${f.lessons[0]}`);
+      const inserted = await at(1);
+      await correct(tx, f.lessons[0], "present");
+      return { update, inserted, corrected: await at(0) };
+    });
+    expect(r).toEqual({ update: "42501", inserted: false, corrected: true });
+  });
+
+  it("rolling back 0190 counts from the first marking again, re-applying it stamps new corrections; recorded prices stay; the chain", async () => {
+    const r = await inRollback(async (tx) => {
+      await setting(tx, N_KEY, 2);
+      const promo = await earlyPromotion(tx);
+      const f = await twoLessons(tx, "excused");
+      await correct(tx, f.lessons[1], "present");
+      const saved = await price(tx, f.studentId, promo, f.id, f.t);
+      const defs = () =>
+        rows(tx, sql`select proname, md5(pg_get_functiondef(oid)) as h, proacl::text as acl from pg_proc
+                      where pronamespace = 'public'::regnamespace and proname in ('app_promotion_conditions_core', 'attendance_guard') order by 1`);
+      const lines = () => rows(tx, sql`select amount_vnd::text as amount, pay_by::text as pay_by from enrolment_discount where enrolment_id = ${saved.id}`);
+      const now = { defs: await defs(), lines: await lines(), open: await currentOf(tx, f.studentId) };
+      await tx.execute(sql.raw(ROLLBACK_0190));
+      const old = { defs: await defs(), lines: await lines(), open: await currentOf(tx, f.studentId) };
+      const column = await rows(tx, sql`select 1 from pg_attribute where attrelid = 'attendance'::regclass and attname = 'counted_at' and not attisdropped`);
+      await tx.execute(sql.raw(REAPPLY_0190));
+      await correct(tx, f.lessons[1], "excused");
+      await correct(tx, f.lessons[1], "present");
+      return { f, saved: saved.refused, now, old, column, back: { defs: await defs(), lines: await lines(), open: await currentOf(tx, f.studentId) } };
+    }, "owner");
+    expect(r.saved).toBeNull();
+    expect(r.now.open).toEqual({ id: r.f.id, ends: r.f.t, open: r.f.t });
+    expect(r.now.lines).toHaveLength(1);
+    expect(r.old.open).toEqual(NONE);
+    expect(r.old.lines).toEqual(r.now.lines);
+    expect(r.column).toEqual([]);
+    expect(r.back).toEqual(r.now);
+    expect(ROLLBACK_0188).toBe(`${ROLLBACK_0190}\n${DOWN_0188}`);
+    expect(REAPPLY_0188).toBe(`${UP_0188}\n${REAPPLY_0190}`);
   });
 });
 

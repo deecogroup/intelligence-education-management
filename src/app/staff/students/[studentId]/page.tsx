@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { Suspense, type ReactNode } from "react";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { ParentZalo } from "@/components/zalo-linking/parent-zalo";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,10 @@ import { tenant, withTenant } from "@/db";
 import type { StaffRole } from "@/db/schema";
 import { requireStaff } from "@/lib/auth";
 import { auditPageView, beginPageView } from "@/lib/audit";
+import { getStudentZalo, type StudentZalo } from "@/features/zalo-linking/service";
+import { zaloLinkingEnabled } from "@/features/zalo-linking/flag";
+import { simulatorOpen } from "@/lib/messaging/inbound/simulator";
+import { getZaloAccountId } from "@/lib/messaging/zalo-link/links";
 import { studentFieldsEnabled } from "@/features/student-fields/flag";
 import { studentFieldValues } from "@/features/student-fields/service";
 import { displayFieldValue } from "@/features/student-fields/display";
@@ -85,6 +90,8 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
   const id = z.uuid().safeParse((await params).studentId);
   if (!id.success) notFound();
   const request = await beginPageView();
+  // Zalo (#137): whether a code is of use (read in its own system transaction, before the page's).
+  const canMakeCode = zaloLinkingEnabled() && (simulatorOpen() || (await getZaloAccountId(session.ctx.tenantId)) !== null);
   const profile = await withTenant(session.ctx, async (tx) => {
     const p = await getStudentProfile(tx, id.data.toLowerCase(), (branchId) => can(session, "read", "tuition", branchId));
     // Re-read row, then the branch check (0007 step 3); RLS already limits it to the branches.
@@ -167,7 +174,9 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     const mergeHistory = canMerge ? await listMergesInto({ tx }, session, { kind: "student", id: p.id }) : null;
     // The center's own fields (#172), behind FEATURE_STUDENT_FIELDS: null = no section.
     const extraFields = studentFieldsEnabled() ? await studentFieldValues(tx, p.id) : null;
-    return { extraFields, canMerge, mergeHistory: mergeHistory?.ok ? mergeHistory.data : [], p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking, placement, referral };
+    // Zalo linking (#137, behind FEATURE_ZALO_LINKING): each parent's state; null for roles that see nothing.
+    const zalo = await getStudentZalo(tx, session, p.id, p.branchId);
+    return { zalo, extraFields, canMerge, mergeHistory: mergeHistory?.ok ? mergeHistory.data : [], p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking, placement, referral };
   });
   if (!profile) notFound();
   if ("mergedInto" in profile) {
@@ -176,6 +185,8 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
   }
   return (
     <Profile
+      zalo={profile.zalo}
+      canMakeCode={canMakeCode}
       extraFields={profile.extraFields}
       canMerge={profile.canMerge}
       mergeHistory={profile.mergeHistory}
@@ -233,6 +244,8 @@ type TP = Awaited<ReturnType<typeof getTranslations<"payments.list">>>;
 type TS = Awaited<ReturnType<typeof getTranslations<"paymentSchedule">>>;
 
 function Profile({
+  zalo,
+  canMakeCode,
   extraFields,
   canMerge,
   mergeHistory,
@@ -268,6 +281,10 @@ function Profile({
   ta,
   tmg,
 }: {
+  /** Each parent's Zalo state (issue #137); null when the flag is off or the viewer sees none. */
+  zalo: StudentZalo | null;
+  /** A link code is of use: the center has an Official Account, or this is a test deployment. */
+  canMakeCode: boolean;
   /** The center's own fields with this student's values (issue #172); null while the flag is off. */
   extraFields: StudentFieldValue[] | null;
   /** "Gộp hồ sơ" and "Gộp phụ huynh" are shown (issue #171): flag on, owner or branch manager of the branch. */
@@ -404,6 +421,18 @@ function Profile({
                   </span>
                   <span className="text-sm tabular-nums">{formatVnPhone(g.phone)}</span>
                   {g.email ? <span className="text-sm break-all text-muted-foreground">{g.email}</span> : null}
+                  {zalo?.byGuardian.has(g.id) ? (
+                    <ParentZalo
+                      variant="menu"
+                      studentId={p.id}
+                      guardianId={g.id}
+                      guardianName={g.fullName}
+                      state={zalo.byGuardian.get(g.id)!.state}
+                      since={zalo.byGuardian.get(g.id)!.since ? formatDate(todayIn(timeZone, zalo.byGuardian.get(g.id)!.since!)) : null}
+                      canWrite={zalo.canWrite}
+                      canMakeCode={canMakeCode}
+                    />
+                  ) : null}
                   {canMerge ? (
                     <Link href={`/staff/students/${p.id}/merge?parent=${g.id}`} className="text-sm text-primary underline-offset-4 hover:underline" data-testid="merge-guardian-link">
                       {tmg("entryGuardian")}
