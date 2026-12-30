@@ -448,9 +448,9 @@ for (const role of STAFF_ROLES) {
 
 // Issue #70: with Partial Prefetching a page request is rendered twice (the response and an
 // embedded runtime prefetch); the refusal must still be audited once per visit, whether the
-// page is loaded as a document or reached by a client-side navigation from the menu.
+// page is loaded as a document or reached by a client-side navigation.
 test("one refused visit writes exactly one permission.denied entry, by document load and by client navigation", async ({ browser, baseURL }, info) => {
-  // A section the teacher is refused and whose menu entry is still shown (Settings is hidden from teachers since #78).
+  // A section the teacher is refused; its menu entry is hidden since #658.
   desktopOnly(info);
   const ua = auditMarker();
   const context = await browser.newContext({ userAgent: ua });
@@ -466,7 +466,9 @@ test("one refused visit writes exactly one permission.denied entry, by document 
     await settled(page);
     expect(newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua))).toEqual([]);
 
-    await page.getByRole("navigation").getByRole("link", { name: "Học viên", exact: true }).first().click();
+    // The menu no longer offers a page the teacher is refused (#658), so the client-side navigation goes through the Next router.
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Học viên", exact: true })).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as { next: { router: { push: (href: string) => void } } }).next.router.push("/staff/students"));
     await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff/students"));
     await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
     const afterClick = newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua));

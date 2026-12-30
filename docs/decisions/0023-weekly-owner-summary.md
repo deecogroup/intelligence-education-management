@@ -92,4 +92,4 @@ The recipient is checked at send time: an active login that is still an owner.
 - The counting rules exist in SQL and in the reports. `tests/db/weekly-summary.test.ts` compares them, so a
   change to one side fails CI.
 - With `FEATURE_OWNER_ALERTS` or `FEATURE_OWNER_APPROVALS` off, that section is left out.
-- Rolling back `0182` deletes the summary rows (delivery facts only).
+- Rolling back `0183` deletes the summary rows (delivery facts only).

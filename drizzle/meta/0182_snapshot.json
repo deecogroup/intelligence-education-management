@@ -1,6 +1,6 @@
 {
-  "id": "6f801b92-6660-4add-81d8-db0adcda01d2",
-  "prevId": "f9460aeb-4a3a-4b90-b457-2217d6abced0",
+  "id": "cd3b3df3-3fe5-4a40-bac2-fc12a9adf384",
+  "prevId": "dc4f19eb-8758-448d-adc8-0d80b8f0e90d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -24430,12 +24430,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "period_start": {
-          "name": "period_start",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -24591,40 +24585,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "staff_message_tenant_user_period_key": {
-          "name": "staff_message_tenant_user_period_key",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "message_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_start",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"staff_message\".\"period_start\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -24685,13 +24645,9 @@
       },
       "policies": {},
       "checkConstraints": {
-        "staff_message_period_check": {
-          "name": "staff_message_period_check",
-          "value": "(\"staff_message\".\"message_type\" = 'owner_weekly_summary') = (\"staff_message\".\"period_start\" is not null) and (\"staff_message\".\"period_start\" is null or extract(isodow from \"staff_message\".\"period_start\") = 1)"
-        },
         "staff_message_message_type_check": {
           "name": "staff_message_message_type_check",
-          "value": "\"staff_message\".\"message_type\" in ('staff_invitation', 'password_reset', 'data_export_ready', 'owner_weekly_summary')"
+          "value": "\"staff_message\".\"message_type\" in ('staff_invitation', 'password_reset', 'data_export_ready')"
         },
         "staff_message_status_check": {
           "name": "staff_message_status_check",

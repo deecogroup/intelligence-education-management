@@ -26,7 +26,7 @@ const ALLOWLIST: Record<string, string> = {
   // 0155 (#161): the owner alerts job's measures, system actor only (42501 for every other actor);
   // returns per-branch overdue and refund-wait aggregates to the job, never to a signed-in user.
   app_owner_alert_measures: "system job only: per-branch aggregates for the alert rules",
-  // 0182 (#162): the weekly owner summary, system actor only (42501 for every other actor); returns
+  // 0183 (#162): the weekly owner summary, system actor only (42501 for every other actor); returns
   // center-wide aggregates to the message worker, which mails them to active owners.
   app_owner_weekly_summary_measures: "system job only: center-wide aggregates for the owner's email",
   // 0055 (#117 AC4): the commission accrual job, system actor only; reads payment, refund and

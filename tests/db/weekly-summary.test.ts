@@ -1,4 +1,4 @@
-// Weekly owner summary, schema part (issue #162, drizzle/0182_owner_weekly_summary.sql, ADR 0023): one
+// Weekly owner summary, schema part (issue #162, drizzle/0183_owner_weekly_summary.sql, ADR 0023): one
 // staff_message per login and week, filed by the system actor only; delivered to an active owner only;
 // app_owner_weekly_summary_measures answers the system actor alone, for whole past weeks, and counts as the
 // screens count (cash, new enrolments, leavers, attendance, overdue, approvals inbox); the system actor
@@ -14,8 +14,8 @@ import type { StaffContext } from "@/lib/auth/session";
 import { listOwnerApprovals } from "@/features/owner-approvals/service";
 import { listStudentReportItems } from "@/features/student-reports/service";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { REAPPLY_0180, ROLLBACK_0180 } from "./rollback-0180";
-import { DOWN_0182, REAPPLY_0182, ROLLBACK_0182 } from "./rollback-0182";
+import { REAPPLY_0182, ROLLBACK_0182 } from "./rollback-0182";
+import { DOWN_0183, REAPPLY_0183, ROLLBACK_0183 } from "./rollback-0183";
 
 const [A, B] = SEED_TENANTS;
 type Tenant = (typeof SEED_TENANTS)[number];
@@ -280,16 +280,16 @@ describe("app_owner_weekly_summary_measures", () => {
   });
 });
 
-describe("rollback of 0182", () => {
-  it("deletes the summaries, restores 0180's state, and the up file re-applies it; 0180's chain runs it first", async () => {
-    expect(ROLLBACK_0180.startsWith(ROLLBACK_0182)).toBe(true);
-    expect(REAPPLY_0180.endsWith(REAPPLY_0182)).toBe(true);
-    expect(DOWN_0182).toContain("DELETE FROM");
+describe("rollback of 0183", () => {
+  it("deletes the summaries, restores 0182's state, and the up file re-applies it; 0182's chain runs it first", async () => {
+    expect(ROLLBACK_0182.startsWith(ROLLBACK_0183)).toBe(true);
+    expect(REAPPLY_0182.endsWith(REAPPLY_0183)).toBe(true);
+    expect(DOWN_0183).toContain("DELETE FROM");
     const state = async (tx: postgres.TransactionSql) => ({
       column: (await tx`select count(*)::int as n from information_schema.columns where table_name = 'staff_message' and column_name = 'period_start'`)[0].n as number,
       fn: (await tx`select count(*)::int as n from pg_proc where proname = 'app_owner_weekly_summary_measures'`)[0].n as number,
       payRoles: (await tx`select string_agg(policyname || roles::text, ',' order by policyname) as r from pg_policies where tablename = 'pay_statement' and policyname like 'restricted_pay%select'`)[0].r as string,
-      recipient: ((await tx`select prosrc as s from pg_proc where proname = 'app_staff_message_recipient'`)[0].s as string).includes("0182"),
+      recipient: ((await tx`select prosrc as s from pg_proc where proname = 'app_staff_message_recipient'`)[0].s as string).includes("0183"),
       type: ((await tx`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'staff_message_message_type_check'`)[0].d as string).includes("owner_weekly_summary"),
       others: (await tx`select count(*)::int as n from staff_message where message_type <> 'owner_weekly_summary'`)[0].n as number,
     });
@@ -299,9 +299,9 @@ describe("rollback of 0182", () => {
         await tx`select set_config('app.tenant_id', ${A.id}, true), set_config('app.actor_type', 'system', true)`;
         await tx`insert into staff_message (tenant_id, message_type, user_id, period_start) values (${A.id}, 'owner_weekly_summary', ${userOf("owner").id}, ${MONDAY})`;
         const before = await state(tx);
-        await tx.unsafe(ROLLBACK_0182);
+        await tx.unsafe(ROLLBACK_0183);
         const down = await state(tx);
-        await tx.unsafe(REAPPLY_0182);
+        await tx.unsafe(REAPPLY_0183);
         out = [before, down, await state(tx)];
         throw new Rollback();
       })

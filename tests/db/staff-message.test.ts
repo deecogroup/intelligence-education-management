@@ -176,7 +176,7 @@ describe("staff_message: insert", () => {
       for (const type of STAFF_MESSAGE_TYPES) {
         res[`system:${type}`] = await attempt(tx, (sp) =>
           sp.execute(
-            // 0182 (#162): only the weekly summary names a week, and it must.
+            // 0183 (#162): only the weekly summary names a week, and it must.
             sql`insert into staff_message (tenant_id, message_type, user_id, period_start) values (${A.id}, ${type}, ${target}, ${type === "owner_weekly_summary" ? "2026-12-07" : null}::date)`,
           ),
         );

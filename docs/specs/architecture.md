@@ -14,7 +14,7 @@ Decision records:
 - `docs/decisions/0019-owner-alerts.md` – owner alerts: measures in a system-only definer, thresholds and rules in TypeScript, one open row per condition, notifications by trigger
 - `docs/decisions/0025-custom-student-fields.md` (Proposed) – the center's own student fields: definitions, values in `student.custom_fields`, visibility for teachers and HR
 - `docs/decisions/0021-user-request-limits.md` (Proposed) – limits on heavy requests per signed-in user: counters, classes, support-only settings
-- `docs/decisions/0024-teaching-margin.md` (Proposed) – known costs and teaching margin: formula, costs per course by direct attribution only, provisional months, who sees it
+- `docs/decisions/0024-teaching-margin.md` (Accepted) – known costs and teaching margin: formula, costs per course by direct attribution only, provisional months, who sees it
 - `docs/decisions/0020-zalo-oa-adapter.md` (Proposed) – Zalo channel: environment variables, one encrypted provider login per center, refresh lease, error codes to retry or fallback
 
 ## 1. Tenancy model
@@ -8356,10 +8356,10 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
-### Migrated: weekly owner summary (issue #162, `drizzle/0182_owner_weekly_summary.sql`, ADR `0023`)
+### Migrated: weekly owner summary (issue #162, `drizzle/0183_owner_weekly_summary.sql`, ADR `0023`)
 
-Journal idx 146, tag `0182_owner_weekly_summary` (`when` 1799520000000, after `0180_last_lesson_day_renewal_end`,
-idx 145); snapshot `0182_snapshot.json` chained after `0180_snapshot.json`. Defaults rows 72, 430-432.
+Journal idx 148, tag `0183_owner_weekly_summary` (`when` 1799600000000, after `0182_promotion_conditions_jit_off`,
+idx 147); snapshot `0183_snapshot.json` chained after `0182_snapshot.json`. Defaults rows 72, 430-432.
 
 **Database (done).**
 - `staff_message`: type `owner_weekly_summary`; `period_start date` (the Monday of the week; that type only); unique
@@ -8405,14 +8405,14 @@ owner, a branch manager and an accountant get none; switched off before delivery
 seed contains no student, guardian or staff name of either center. Playwright: the owner saves day, time and off; every other
 role gets 403; `/dev/outbox` shows the email.
 
-Rollback deletes the summary rows and restores 0152's function and 0087's policy. In tests `ROLLBACK_0182` / `REAPPLY_0182`
-are in `tests/db/rollback-0182.ts`; `ROLLBACK_0180` runs `ROLLBACK_0182` first. Tests: `tests/db/weekly-summary.test.ts`.
+Rollback deletes the summary rows and restores 0152's function and 0087's policy. In tests `ROLLBACK_0183` / `REAPPLY_0183`
+are in `tests/db/rollback-0183.ts`; `ROLLBACK_0182` runs `ROLLBACK_0183` first. Tests: `tests/db/weekly-summary.test.ts`.
 
 ### Migrated: custom student fields (issue #172, `drizzle/0178_student_custom_fields.sql`)
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0182, 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -8496,6 +8496,37 @@ Rollback `drizzle/down/0178_student_custom_fields.sql` refuses while a field or 
 exists; `student.custom_fields` stays. The seed has no fields. In tests: `tests/db/rollback-0178.ts`.
 Tests: `tests/db/student-custom-fields.test.ts`.
 
+### Migrated: the promotion check runs without JIT (issue #653, `drizzle/0182_promotion_conditions_jit_off.sql`)
+
+Journal idx 147 (`when` 1799520000000), after `0181_owner_alert_renewal_end`; snapshot `0182_snapshot.json` equals
+0181's (one function setting).
+
+`app_promotion_conditions_core` has `SET jit = off`. Since `0180` the estimated cost of its query is above
+PostgreSQL's JIT thresholds, so every call compiled it first, which took far longer than the query. Result,
+signature and grants stay.
+
+**`CREATE OR REPLACE FUNCTION` drops the setting silently.** A later migration replacing this function carries the
+"0180" lines and also sets `jit = off` (next to `SET search_path`, or with the `ALTER FUNCTION` of `0182`).
+Pinned by `tests/db/promotion-conditions-jit.test.ts` and the definer inventory in `tests/db/portal-sign-in.test.ts`.
+
+Rollback resets the setting and never refuses; chain: `tests/db/rollback-0182.ts` (`0183` first), run first by `ROLLBACK_0181`.
+
+### Migrated: the month a course ended follows pauses (issue #653, `drizzle/0181_owner_alert_renewal_end.sql`)
+
+Journal idx 146 (`when` 1799440000000), after `0180_last_lesson_day_renewal_end`; snapshot `0181_snapshot.json`
+equals 0180's (one function replaced). Defaults rows 137 and 380.
+
+- **One rule for "ended in month":** `coalesce(app_renewal_end_dates.ends_on, renewal.due_on)`, the end date the
+  renewal list shows. Three readers, changed only together: the list's `ended=` filter (`listRenewals`),
+  `getRenewalOutcomeMonths` and `app_owner_alert_measures` (0155's body, "0181" lines; a later replacement must
+  carry them). Before, all three read the stored `enrolment.end_date`, so a paused course was counted in the month
+  of its original end, and a month course without a stored end date in the month its renewal opened.
+- Each calls `app_renewal_end_dates` once per query, for the renewals in scope that are not closed.
+
+Past months can change where a course was paused. No data is written. Rollback restores 0155's body and never
+refuses; chain: `tests/db/rollback-0181.ts` (`0182` first), run first by `ROLLBACK_0180`. Tests:
+`tests/db/renewal-ended-month.test.ts`.
+
 ### Migrated: last lesson day and renewal dates after a pause (issue #653, `drizzle/0180_last_lesson_day_renewal_end.sql`)
 
 Journal idx 145 (`when` 1799360000000), after `0179_merge_keeps_custom_field_values`; snapshot
@@ -8523,7 +8554,7 @@ Journal idx 145 (`when` 1799360000000), after `0179_merge_keeps_custom_field_val
 
 Recorded prices and lines are not written. No decision record: the rules are in the defaults register and no
 pattern changes. Rollback restores the three bodies (0176, 0139, 0063), drops the new function and never refuses;
-chain: `tests/db/rollback-0180.ts`, run first by `ROLLBACK_0179`. Tests: `tests/db/last-lesson-day.test.ts`.
+chain: `tests/db/rollback-0180.ts` (`0181` first), run first by `ROLLBACK_0179`. Tests: `tests/db/last-lesson-day.test.ts`.
 
 ### Migrated: merging keeps custom field values (issue #645, `drizzle/0179_merge_keeps_custom_field_values.sql`)
 
@@ -11457,7 +11488,7 @@ getRenewalOutcomeMonths(tx, ctx, q: { branchIds: string[]; from: string; to: str
   cells: { month: string; branchId: string; ended: number; renewed: number; lost: number; open: number }[];
 }>
 // renewal r join enrolment e (same tenant, branch); r.status <> 'closed';
-// month = to_char(coalesce(e.end_date, r.due_on), 'YYYY-MM'); one row per student, branch and month:
+// month = to_char(coalesce(x.ends_on, r.due_on), 'YYYY-MM'), x = app_renewal_end_dates (0180, after pauses); one row per student, branch and month:
 // renewed if any renewal of that set is renewed, else open if any is due/reminded, else lost.
 // Renewal list (#127) gains `ended=YYYY-MM` (parseRenewalListParams, renewalListQuery, listRenewals: same month rule).
 
@@ -13174,7 +13205,9 @@ the service, the two forms and the price-section reason.
     `0173`), whose end date is known and
     `>= as_of`; the one ending first. End date = `coalesce(end_date, start_date + month_count
     months - 1 day for month courses)`, moved by pauses since `0176`; the renewal sync agrees since `0180`.
-    A session course without `end_date` never qualifies.
+    A session course without `end_date` qualifies since `0176` when the center set N
+    (`promotions.early_renewal_sessions_left`) and 1 to N lessons are left, and since `0180` through the day its
+    last lesson was used up; with N not set it does not qualify.
 - `enrolment_discount_guard` (0084's body): the "standard only" refusal is replaced by a
   condition check, for every role (23514 `enrolment_discount_condition_not_met`, DETAIL
   `kind=<kind>`): standard → both columns NULL; sibling → `condition_enrolment_id` = the core's
@@ -15508,7 +15541,7 @@ who left. Other figures can be added later. **No migration, no new permission, n
 
 Journal idx 143, `when` 1799200000000, after `0178` (#172, merged first); snapshot `0177_snapshot.json` equals
 0178's (nothing drizzle-visible). The chain runs 0175, 0176, 0178, 0177 (the `tests/db/rollback-*.ts` chain
-too). #162 (`0182`) also splits `restricted_pay_select`; the two do not overlap.
+too). #162 (`0183`) also splits `restricted_pay_select`; the two do not overlap.
 
 ```sql
 app_teaching_margin_roles() RETURNS text[]            -- setting reports.teaching_margin_roles; invalid = {}

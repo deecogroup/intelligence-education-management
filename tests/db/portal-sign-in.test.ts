@@ -1397,7 +1397,7 @@ describe("SECURITY DEFINER inventory", () => {
       // 0155 (#161): the owner alerts job's per-branch measures (system actor only, 42501 otherwise);
       // aggregates to the job, never to a signed-in user; read-only.
       "app_owner_alert_measures(p_today date, p_class_days_ahead integer)",
-      // 0182 (#162): the weekly summary's center-wide aggregates (system actor only, 42501 otherwise); read-only.
+      // 0183 (#162): the weekly summary's center-wide aggregates (system actor only, 42501 otherwise); read-only.
       "app_owner_weekly_summary_measures(p_week_start date)",
       "app_password_reset_check(p_token_hash text)",
       "app_password_reset_cleanup()",
@@ -1647,7 +1647,9 @@ describe("SECURITY DEFINER inventory", () => {
     for (const f of r) {
       expect(f.owner, f.name).toBe("iem_owner");
       expect(f.pub, `${f.name} is not executable by PUBLIC`).toBe(false);
-      expect([pinned, legacy], f.name).toContainEqual(f.config);
+      // 0182 (#653): this one also runs without JIT; CREATE OR REPLACE drops the setting, so set it again.
+      if (f.name.startsWith("app_promotion_conditions_core(")) expect(f.config, f.name).toEqual([...pinned, "jit=off"]);
+      else expect([pinned, legacy], f.name).toContainEqual(f.config);
     }
     const portal = r.filter((f) => f.name.startsWith("app_portal_"));
     expect(portal.map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([

@@ -5684,7 +5684,7 @@ export const messageChannelCredential = pgTable(
  * Emails to a staff login (ADR 0011 §9): the set-password link of an invitation (#77) and the
  * password reset link (#179); the data export link to the owner who asked for it (#181, 0152:
  * not a single-use link, the download still needs the signed-in owner); the weekly owner summary
- * (#162, 0182, ADR 0023: figures of one week, `period_start`, no link token).
+ * (#162, 0183, ADR 0023: figures of one week, `period_start`, no link token).
  * Not family messages: no student, guardian, branch, consent, quiet hours or fan-out, so they
  * live in `staff_message`, not `message`. Texts are in `messages/vi.json`
  * (`messageTemplates.staffEmail`), not in `message_template`.
@@ -5729,7 +5729,7 @@ export type StaffMessageError = (typeof STAFF_MESSAGE_ERRORS)[number];
  * Which login status may receive which type (app_staff_message_recipient.recipient_allowed): an
  * invitation only while the login is `invited`, a password reset only while it is `active`, a
  * data export link only while it is `active` and still an `owner` (0152), the weekly summary
- * likewise (0182).
+ * likewise (0183).
  */
 export const STAFF_MESSAGE_RECIPIENT_STATUS = {
   staff_invitation: "invited",

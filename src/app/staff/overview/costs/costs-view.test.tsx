@@ -111,6 +111,16 @@ describe("CostsView", () => {
     expect(margin).not.toContain("% doanh thu");
   });
 
+  it("a negative month is drawn below the zero line on the trend axis", () => {
+    const html = render(flows({ earned: () => ({ [A]: 10_000_000, [B]: 10_000_000 }), pay: () => [30_000_000] }));
+    const top = (re: RegExp) => Number(re.exec(html)?.[1]);
+    const zero = top(/data-zero-line="true"[^>]*style="top:([\d.]+)%/);
+    const point = top(/top:([\d.]+)%"[^>]*data-testid="costs-chart-trend-point-margin-2026-11"/);
+    expect(Number.isFinite(zero)).toBe(true);
+    expect(Number.isFinite(point)).toBe(true);
+    expect(point).toBeGreaterThan(zero);
+  });
+
   it("the change chip is a percentage, 'Tháng trước: 0', or a signed amount when last month was negative", () => {
     // November 120 vs October 100: +20%.
     const up = render(flows({ earned: (m) => ({ [A]: m === "2026-11" ? 120_000_000 : 100_000_000, [B]: 0 }) }));

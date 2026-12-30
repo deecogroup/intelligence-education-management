@@ -66,6 +66,32 @@ test("owner: five tiles, both trends, the course panel, the reference figures, n
   });
 });
 
+test("owner: the active section tab (the last one) is fully inside the tab strip on load, without sideways page scroll (#643)", async ({ page, baseURL }, info) => {
+  await withTeachingMarginLock(async () => {
+    await signIn(page, baseURL, CENTER_A.label, "owner");
+    await page.goto(url(baseURL));
+    await expect(page.getByRole("heading", { level: 1, name: "Hiệu quả kinh doanh" })).toBeVisible();
+    const nav = page.getByTestId("overview-tabs");
+    await expect(nav).toBeVisible();
+    const tab = nav.getByTestId("overview-tab-costs");
+    await expect(tab).toHaveText("Chi phí và lãi gộp");
+    await expect(tab).toHaveAttribute("aria-current", "page");
+    await expect
+      .poll(async () => {
+        const n = (await nav.boundingBox())!;
+        const t = (await tab.boundingBox())!;
+        return t.x >= n.x - 0.5 && t.x + t.width <= n.x + n.width + 0.5;
+      })
+      .toBe(true);
+    if (!isDesktop(info)) {
+      // The strip really scrolls on a phone, and the tab before it is still partly in view (it can be scrolled back to).
+      expect(await nav.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    }
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await noOverflow(page);
+  });
+});
+
 test("owner: the folded table equals the tiles, and the courses add up to the margin", async ({ page, baseURL }, info) => {
   await withTeachingMarginLock(async () => {
     await signIn(page, baseURL, CENTER_A.label, "owner");

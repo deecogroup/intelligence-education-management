@@ -1269,7 +1269,7 @@ describe("definers that read commission tables", () => {
       ),
     );
     // 0155 (#161): app_owner_alert_measures (system actor only) sums credited sales and reads targets per branch.
-    // 0182 (#162): app_owner_weekly_summary_measures (system actor only) counts draft statements waiting for approval.
+    // 0183 (#162): app_owner_weekly_summary_measures (system actor only) counts draft statements waiting for approval.
     expect(r.map((x) => x.proname)).toEqual(["app_commission_accrue_pending", "app_owner_alert_measures", "app_owner_weekly_summary_measures", "app_sales_leaderboard"]);
   });
 });
