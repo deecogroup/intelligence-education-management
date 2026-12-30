@@ -8580,6 +8580,12 @@ the job need no schema. The job takes `pg_try_advisory_xact_lock(hashtextextende
 `listZaloInvitesDue` and files in the same transaction. The text stored for approval goes through `redactLinkCodes` too:
 the CHECK on `message` refuses a code in any status.
 
+Built (#137, invitation): queues `zalo.invites` (every ten minutes, unscheduled with the switch off) and
+`zalo.code_cleanup` (daily) in `src/jobs/zalo-invites.ts`; the pickup in `deliver.ts`. Two choices beyond ADR `0029`:
+the worker also cancels a waiting invitation while the switch is off (its page would not exist), and the job files
+nothing when the worker has no Zalo channel at all. Creating a staff code is refused in production while no Official
+Account is connected.
+
 Rollback refuses while an audit entry has the new action. In tests `ROLLBACK_0189` / `REAPPLY_0189` are in
 `tests/db/rollback-0189.ts`; `ROLLBACK_0188` runs `ROLLBACK_0189` first and `REAPPLY_0188` re-applies it last. Tests:
 `tests/db/zalo-linking.test.ts`.

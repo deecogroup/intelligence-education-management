@@ -29,16 +29,14 @@ export type SyncAction =
   | { kind: "activate"; id: string; messageType: MessageType; channel: MessageTemplateChannel; revision: number }
   | ({ kind: "insert"; revision: number } & DesiredDefault);
 
-/** The rows the catalog asks for: one per seeded type and channel; parameters in order of use. */
+/** The rows the catalog asks for: one per seeded type and channel it has a text for; parameters in order of use. */
 export function desiredDefaults(sources = MESSAGE_TEMPLATE_SOURCES): DesiredDefault[] {
   return sources.flatMap((s) =>
     isSeededType(s.type)
-      ? TEMPLATE_CHANNELS.map((channel) => ({
-          messageType: s.type as MessageType,
-          channel,
-          body: s[channel],
-          parameters: placeholders(s[channel]),
-        }))
+      ? TEMPLATE_CHANNELS.flatMap((channel) => {
+          const body = s[channel];
+          return body === null ? [] : [{ messageType: s.type as MessageType, channel, body, parameters: placeholders(body) }];
+        })
       : [],
   );
 }

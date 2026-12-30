@@ -60,6 +60,11 @@ async function MessageTypeSettingsPageContent({ params }: Pick<PageProps<"/staff
         <h1 className="text-xl font-semibold lg:text-2xl" data-testid="type-title">
           {tTypes(m.i18nKey as never)}
         </h1>
+        {m.type === "zalo_follow_invite" ? (
+          <p className="text-sm text-muted-foreground" data-testid="invite-note">
+            {t("inviteNote")}
+          </p>
+        ) : null}
       </div>
 
       <Card>
@@ -75,8 +80,8 @@ async function MessageTypeSettingsPageContent({ params }: Pick<PageProps<"/staff
       </Card>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <TemplateEditor key={`zalo-${m.zalo.overrideRevision ?? 0}`} type={m.type} text={m.zalo} params={m.params} />
-        <TemplateEditor key={`sms-${m.sms.overrideRevision ?? 0}`} type={m.type} text={m.sms} params={m.params} />
+        <TemplateEditor key={`zalo-${m.zalo.overrideRevision ?? 0}`} type={m.type} text={m.zalo} params={m.params} zaloOnly={m.sms === null} />
+        {m.sms ? <TemplateEditor key={`sms-${m.sms.overrideRevision ?? 0}`} type={m.type} text={m.sms} params={m.params} /> : null}
       </div>
 
       <Card>

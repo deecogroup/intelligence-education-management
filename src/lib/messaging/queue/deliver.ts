@@ -15,6 +15,10 @@
 //      template_missing; then staff approval (`waiting_approval` with the rendered text, unless the
 //      message was approved already), then quiet hours (ADR 0011 §3i);
 //   6. the per-recipient rate check (app_message_recipient_rate, 0045) → `failed` / rate_limited;
+//   For `zalo_follow_invite` (#137, ADR 0029 §7): `cancelled` when the parent has been linked meanwhile (or
+//      FEATURE_ZALO_LINKING is off), Zalo only (never SMS), and the link code is made in the transaction that sets
+//      `sending`, for the phone number read there; when the parent has another number by then, that transaction fails
+//      with 40001 and step 1 starts again. Only the channel gets the code; the stored text keeps `/zalo#***`.
 //   7. `sending` committed, then the channel call outside any transaction; then `sent`, a Zalo →
 //      SMS fallback once, a retry after 1, 5, 30 minutes, or `failed`. A row the sweeper marked
 //      `failed` / send_unknown meanwhile (the call outlived messaging.send_unknown_after_minutes)
@@ -32,6 +36,8 @@ import { PORTAL_LINK_PLACEHOLDER_TOKEN, portalLinkUrl, redactPortalLinkTokens } 
 import type { MessageSendResolvedOutcome } from "@/lib/audit/actions";
 import { writeAudit } from "@/lib/audit/write";
 import { env } from "@/lib/env";
+import { redactLinkCodes, zaloLinkUrl } from "@/lib/messaging/zalo-link/code";
+import { createInviteLinkCode, isZaloInviteObsolete } from "@/lib/messaging/zalo-link/links";
 import { readZaloReply } from "@/features/absence-messages/reply";
 import type { ReplyButton } from "@/features/absence-messages/types";
 import { renewalOffer } from "@/features/renewals/offer";
@@ -51,6 +57,8 @@ export type DeliverDeps = {
    * `https://<subdomain>.<root>` with the subdomain from app_tenant_subdomain(). Tests only.
    */
   rootDomain?: () => string;
+  /** FEATURE_ZALO_LINKING. Tests only. */
+  zaloLinking?: () => boolean;
   /** The link token generator (tests only: the real one is random and never stored). */
   generateToken?: () => string;
   /**
@@ -98,6 +106,20 @@ type Row = {
   approval_decision: MessageApprovalDecision | null;
 };
 
+/** How often the first transaction is run again after a serialization failure (the invitation's phone check). */
+const MAX_SERIALIZATION_TRIES = 3;
+
+/** A Zalo link code as `render` checks it before one is made: the shape and length of a real one. */
+const PLACEHOLDER_LINK_CODE = "LK-2222-2222-2222";
+
+/** What a message row keeps of a rendered text: no sign-in token, and no Zalo link code. */
+function storedTextOf(type: MessageType, text: string): string {
+  const redacted = redactPortalLinkTokens(text);
+  return type === "zalo_follow_invite" ? redactLinkCodes(redacted) : redacted;
+}
+
+const sqlState = (e: unknown): string | undefined => (e as { cause?: { code?: string } } | null)?.cause?.code;
+
 /** Message types that may answer a parent's Zalo message (#136). */
 const ANSWER_TYPES: ReadonlySet<MessageType> = new Set(["absence_follow_up", "absence_confirmation"]);
 
@@ -111,7 +133,8 @@ type Template = {
 
 /**
  * A rendered text ready for one channel. `text` is what the channel gets (it may carry a link
- * token); `storedText` is what the message row keeps (tokens redacted, message_no_link_token_check).
+ * token or a Zalo link code); `storedText` is what the message row keeps (both redacted,
+ * message_no_link_token_check and message_no_zalo_link_code_check).
  */
 type Attempt = {
   channel: QueueChannel;
@@ -378,7 +401,7 @@ async function prepareAttempts(
   type: MessageType,
   channels: readonly QueueChannel[],
   firstRoute: MessageTemplateChannel | null,
-  valuesFor: (usesLink: boolean) => Promise<ReturnType<typeof templateValues>>,
+  valuesFor: (used: readonly string[]) => Promise<ReturnType<typeof templateValues>>,
 ): Promise<{ attempts: Attempt[]; error: "template_missing" | "value_missing" | null }> {
   const from = firstRoute ? channels.findIndex((c) => c.route === firstRoute) : 0;
   const attempts: Attempt[] = [];
@@ -389,13 +412,13 @@ async function prepareAttempts(
       error ??= "template_missing";
       continue;
     }
-    const values = await valuesFor(placeholders(template.body).includes("lien_ket"));
+    const values = await valuesFor(placeholders(template.body));
     const r = renderMessage(template.body, values);
     if (!r.ok) {
       error = "value_missing";
       continue;
     }
-    attempts.push({ channel, template, text: r.text, storedText: redactPortalLinkTokens(r.text), params: paramsOf(template.body, values) });
+    attempts.push({ channel, template, text: r.text, storedText: storedTextOf(type, r.text), params: paramsOf(template.body, values) });
   }
   return { attempts, error: attempts.length ? null : (error ?? "template_missing") };
 }
@@ -414,8 +437,9 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
   type Reply = { zaloUserId: string | null; buttons: ReplyButton[] };
   type Planned = { attempts: Attempt[]; attemptNo: number; phone: string; reply: Reply | null };
   let planned: Planned | DeliverOutcome;
-  try {
-    planned = await withSystemActor(
+  // One run of the first transaction: everything up to `sending`.
+  const plan = () =>
+    withSystemActor(
       tenantId,
       async (tx): Promise<Planned | DeliverOutcome> => {
         const at = now();
@@ -439,6 +463,12 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         if (values.cancelled) {
           // Not due any more (0037, defaults row 97): nothing is sent, and a later change of the
           // mark does not revive it (one notice per session and student).
+          await setStatus(tx, messageId, "cancelled");
+          return "cancelled";
+        }
+        const invite = row.message_type === "zalo_follow_invite";
+        // Linked meanwhile: nothing to invite to. With the switch off the page behind the link does not exist.
+        if (invite && (!(deps.zaloLinking ?? (() => env().FEATURE_ZALO_LINKING === "on"))() || (await isZaloInviteObsolete(tx, messageId)))) {
           await setStatus(tx, messageId, "cancelled");
           return "cancelled";
         }
@@ -492,9 +522,16 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
             return "failed";
         }
 
-        // A question has no other way than Zalo to the user who wrote: an SMS has no buttons and no answer.
-        const channels =
-          row.message_type !== "absence_follow_up" ? deps.channels : reply?.zaloUserId ? deps.channels.filter((c) => c.route === "zalo") : [];
+        // A question has no other way than Zalo to the user who wrote: an SMS has no buttons and no answer. An
+        // invitation to follow on Zalo goes by Zalo only (ADR 0029 §7), whatever SMS text a center might hold.
+        const zaloChannels = deps.channels.filter((c) => c.route === "zalo");
+        const channels = invite
+          ? zaloChannels
+          : row.message_type !== "absence_follow_up"
+            ? deps.channels
+            : reply?.zaloUserId
+              ? zaloChannels
+              : [];
         if (channels.length === 0) {
           await setFailed(tx, messageId, "channel_not_configured");
           return "failed";
@@ -506,14 +543,18 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         let origin: string | null | undefined;
         const readOrigin = async () =>
           (origin ??= await readPortalOrigin(tx, (deps.rootDomain ?? (() => env().APP_ROOT_DOMAIN))()));
-        const valuesWith = (link: string | null) =>
-          templateValues(values, { recipientKind: row.recipient_kind, timeZone: rules.timeZone, params: row.params, link });
+        const valuesWith = (link: string | null, zaloLink: string | null = null) =>
+          templateValues(values, { recipientKind: row.recipient_kind, timeZone: rules.timeZone, params: row.params, link, zaloLink });
         // A retry after a fallback goes on with SMS: the fallback happens once per message.
         const prev = row.last_error_code ? await previousRoute(tx, row) : null;
-        const { attempts, error } = await prepareAttempts(tx, row.message_type, channels, prev, async (usesLink) => {
-          if (!usesLink) return valuesWith(null);
+        const { attempts, error } = await prepareAttempts(tx, row.message_type, channels, prev, async (used) => {
+          const zalo = used.includes("lien_ket_zalo");
+          if (!used.includes("lien_ket") && !zalo) return valuesWith(null);
           const o = await readOrigin();
-          return valuesWith(o ? portalLinkUrl(o, PORTAL_LINK_PLACEHOLDER_TOKEN) : null);
+          return valuesWith(
+            o ? portalLinkUrl(o, PORTAL_LINK_PLACEHOLDER_TOKEN) : null,
+            o && zalo ? zaloLinkUrl(o, PLACEHOLDER_LINK_CODE) : null,
+          );
         });
         if (error) {
           await setFailed(tx, messageId, error);
@@ -570,7 +611,28 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
               return "failed";
             }
             a.text = r.text;
-            a.storedText = redactPortalLinkTokens(r.text);
+            a.storedText = storedTextOf(row.message_type, r.text);
+            a.params = paramsOf(a.template.body, signed);
+          }
+        }
+        // The invitation's code, in this very transaction and for this phone number (40001 when it changed). A
+        // retry runs this again and the new code ends the earlier one.
+        const zaloAttempts = attempts.filter((a) => placeholders(a.template.body).includes("lien_ket_zalo"));
+        if (invite && zaloAttempts.length > 0) {
+          const made = origin ? await createInviteLinkCode(tx, { messageId, phone }) : null;
+          if (!made) {
+            await setStatus(tx, messageId, "cancelled");
+            return "cancelled";
+          }
+          const signed = valuesWith(null, zaloLinkUrl(origin!, made.code));
+          for (const a of zaloAttempts) {
+            const r = renderMessage(a.template.body, signed);
+            if (!r.ok) {
+              // Cannot happen after the check with a code of the same length; roll the code back with the rest.
+              throw new Error("the invitation no longer renders");
+            }
+            a.text = r.text;
+            a.storedText = storedTextOf(row.message_type, r.text);
             a.params = paramsOf(a.template.body, signed);
           }
         }
@@ -580,12 +642,19 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
       },
       deps.db,
     );
-  } catch (e) {
-    if (e instanceof TenantNotActiveError) return "tenant_inactive";
-    const recorded = await recordUnexpectedError(payload, deps, now).catch(() => null);
-    if (!recorded) throw e;
-    deps.onUnexpectedError?.(e instanceof Error ? e.constructor.name : typeof e);
-    return recorded;
+  for (let tries = 1; ; tries++) {
+    try {
+      planned = await plan();
+      break;
+    } catch (e) {
+      // Rolled back as a whole: run it again from reading the message and the parent.
+      if (sqlState(e) === "40001" && tries < MAX_SERIALIZATION_TRIES) continue;
+      if (e instanceof TenantNotActiveError) return "tenant_inactive";
+      const recorded = await recordUnexpectedError(payload, deps, now).catch(() => null);
+      if (!recorded) throw e;
+      deps.onUnexpectedError?.(e instanceof Error ? e.constructor.name : typeof e);
+      return recorded;
+    }
   }
   if (typeof planned === "string") return planned;
 

@@ -17,16 +17,6 @@ import type { TemplateParamName } from "./params";
 export const DRAFT_MESSAGE_TYPES = ["weekly_owner_summary"] as const;
 export type DraftMessageType = (typeof DRAFT_MESSAGE_TYPES)[number];
 
-/**
- * Types in the message_type CHECK list whose text is not written yet, so they are not in the catalog, the
- * settings or the sync: zalo_follow_invite (0187, ADR 0029 §7) gets a Zalo text without an SMS text.
- */
-export const MESSAGE_TYPES_WITHOUT_TEXT = ["zalo_follow_invite"] as const satisfies readonly MessageType[];
-/** The types that have built-in texts. */
-export const TEXT_MESSAGE_TYPES = MESSAGE_TYPES.filter(
-  (t): t is Exclude<MessageType, (typeof MESSAGE_TYPES_WITHOUT_TEXT)[number]> => !(MESSAGE_TYPES_WITHOUT_TEXT as readonly MessageType[]).includes(t),
-);
-
 export type TemplateAudience = "guardian_or_student" | "guardian" | "owner";
 
 export type MessageTemplateSource = {
@@ -40,12 +30,12 @@ export type MessageTemplateSource = {
   /** The record the message is about (`message.related_type`); null for drafts. */
   relatedType: MessageRelatedType | null;
   audience: TemplateAudience;
-  /** Every parameter the two texts use; the checks require each to appear in at least one. */
+  /** Every parameter the texts use; the checks require each to appear in at least one. */
   params: readonly TemplateParamName[];
   /** Zalo ZNS text. Lines are separated by "\n". */
   zalo: string;
-  /** SMS fallback, one paragraph, with diacritics (defaults row 26). */
-  sms: string;
+  /** SMS fallback, one paragraph, with diacritics (defaults row 26). Null: the message goes by Zalo only. */
+  sms: string | null;
   /** English open points for the owner or other stories (docs only). */
   notes?: readonly string[];
 };
@@ -364,6 +354,29 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     ],
   },
   {
+    type: "zalo_follow_invite",
+    i18nKey: "zaloFollowInvite",
+    name: "Mời theo dõi Zalo",
+    trigger:
+      "Once for each parent, after consent to messages was recorded for a child (the job zalo.invites, every ten minutes, only with FEATURE_ZALO_LINKING on; ADR 0029 §7). Not sent to a parent who is linked already.",
+    relatedType: "student",
+    audience: "guardian",
+    params: ["lien_ket_zalo", "ten_trung_tam"],
+    zalo: [
+      "Kính gửi Quý phụ huynh,",
+      "Mời Phụ huynh theo dõi Zalo OA của trung tâm và liên kết Zalo để trung tâm nhận ra tin nhắn của Phụ huynh.",
+      "Liên kết chỉ dùng được một lần, trong một tuần. Vui lòng không chuyển cho người khác.",
+      "Liên kết Zalo: {lien_ket_zalo}",
+      CLOSING,
+    ].join("\n"),
+    sms: null,
+    notes: [
+      "Zalo only, no SMS text: someone Zalo cannot reach by phone does not need an invitation to follow on Zalo, and an SMS costs money (ADR 0029 §7). When Zalo refuses it, nothing else is sent.",
+      "Names the center only, never the child or the parent.",
+      "To confirm with Zalo: that an invitation to follow is approved as a customer care template, and that its button may carry an address with a part after `#` (ADR 0029 §10).",
+    ],
+  },
+  {
     type: "weekly_owner_summary",
     i18nKey: "weeklyOwnerSummary",
     name: "Báo cáo tuần",
@@ -391,7 +404,12 @@ export const MESSAGE_TEMPLATE_SOURCES = [
 export type TemplateChannel = MessageTemplateChannel;
 export const TEMPLATE_CHANNELS: readonly TemplateChannel[] = MESSAGE_TEMPLATE_CHANNELS;
 
-/** Whether the type has built-in texts, and so settings: not a draft, not one of MESSAGE_TYPES_WITHOUT_TEXT. */
-export function isSeededType(type: MessageTemplateSource["type"]): type is (typeof TEXT_MESSAGE_TYPES)[number] {
-  return (TEXT_MESSAGE_TYPES as readonly string[]).includes(type);
+/** Whether the type has built-in texts, and so settings: not a draft. */
+export function isSeededType(type: MessageTemplateSource["type"]): type is MessageType {
+  return (MESSAGE_TYPES as readonly string[]).includes(type);
+}
+
+/** Whether the type also goes by SMS. False for a Zalo-only type: no SMS text, setting screen or SMS send. */
+export function hasSmsText(type: MessageTemplateSource["type"]): boolean {
+  return MESSAGE_TEMPLATE_SOURCES.some((s) => s.type === type && s.sms !== null);
 }

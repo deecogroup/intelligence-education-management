@@ -4,7 +4,7 @@
 // (params.ts); the limits are the channel limits of limits.ts, measured with every parameter at its
 // longest (defaults row 351).
 import { MESSAGE_TEXT_MAX, type MessageTemplateChannel, type MessageType } from "@/db/schema";
-import { MESSAGE_TEMPLATE_SOURCES } from "@/lib/messaging/templates/catalog";
+import { MESSAGE_TEMPLATE_SOURCES, hasSmsText } from "@/lib/messaging/templates/catalog";
 import { SMS_MAX_SEGMENTS, smsSegments, ZNS_MAX_BODY_CHARS, ZNS_MAX_BUTTON_LABEL_CHARS, znsChars, znsParts } from "@/lib/messaging/templates/limits";
 import { TEMPLATE_PARAMS, type TemplateParamName } from "@/lib/messaging/templates/params";
 import { placeholders, renderAtMaxLength, renderExample, strayBraces } from "@/lib/messaging/templates/render";
@@ -24,7 +24,7 @@ export function allowedParams(type: MessageType): readonly TemplateParamName[] {
 }
 
 export type TemplateLength = {
-  /** `zns_chars`: characters of the Zalo body (a "label: {lien_ket}" line is the button, not body); `sms_segments`: UCS-2 segments. */
+  /** `zns_chars`: characters of the Zalo body (a "label: {lien_ket}" or "label: {lien_ket_zalo}" line is the button, not body); `sms_segments`: UCS-2 segments. */
   unit: "zns_chars" | "sms_segments";
   /** The text at the maximum length of every parameter. */
   used: number;
@@ -60,13 +60,14 @@ export type TemplateProblem = { code: ErrorCode; meta?: Record<string, string | 
  * a parameter the type does not offer, a stray brace, a link in an SMS, over the channel's limit.
  */
 export function checkTemplateBody(type: MessageType, channel: MessageTemplateChannel, body: string): TemplateProblem | null {
+  if (channel === "sms" && !hasSmsText(type)) return { code: "validation.invalid" };
   if (body === "") return { code: "validation.required" };
   if ([...body].length > MESSAGE_TEXT_MAX) return { code: "validation.too_long" };
   const allowed = new Set<string>(allowedParams(type));
   const unknown = placeholders(body).filter((p) => !allowed.has(p));
   if (unknown.length > 0) return { code: "template.unknown_param", meta: { names: unknown.map((n) => `{${n}}`).join(", ") } };
   if (strayBraces(body).length > 0) return { code: "template.stray_brace" };
-  if (channel === "sms" && placeholders(body).includes("lien_ket")) return { code: "template.link_in_sms" };
+  if (channel === "sms" && placeholders(body).some((p) => TEMPLATE_PARAMS[p as TemplateParamName]?.kind === "link")) return { code: "template.link_in_sms" };
   const length = measureTemplate(channel, body);
   if (channel === "zalo") {
     const label = znsParts(body).buttonLabel;

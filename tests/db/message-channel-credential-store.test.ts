@@ -87,7 +87,18 @@ describe("connect, lease and refresh against the database", () => {
       const audits = (await db.execute(
         sql`select entity_id as id, actor_type as actor, data from audit_log where action = 'guardian.channel_unlinked' order by entity_id`,
       )) as unknown as unknown[];
-      return { before, was: connected!.accountId, same, refused, kept, changed, after, audits };
+      const accountAudits = (await db.execute(
+        sql`select entity_id as id, actor_type as actor, data from audit_log where action = 'message_channel.account_changed' order by id`,
+      )) as unknown as unknown[];
+      // Another change with nobody linked is on record too; connecting the same account again is not.
+      await connectZaloCenter({ ...typo, accountId: "fake-oa-empty" }, deps, { changeAccount: true });
+      await connectZaloCenter({ ...typo, accountId: "fake-oa-empty" }, deps);
+      await system();
+      await setRequestContext(tx, { tenantId: A.id, userId: A.users.find((u) => u.role === "owner")!.id, role: "owner", branchIds: A.branches.map((b) => b.id) });
+      const later = (await db.execute(
+        sql`select data from audit_log where action = 'message_channel.account_changed' order by id`,
+      )) as unknown as { data: unknown }[];
+      return { before, was: connected!.accountId, same, refused, kept, changed, after, audits, accountAudits, later: later.map((l) => l.data) };
     });
     expect(r.before.length).toBeGreaterThan(0);
     expect(r.same).toEqual({ linksEnded: 0 });
@@ -99,6 +110,14 @@ describe("connect, lease and refresh against the database", () => {
     expect(r.audits).toEqual(
       [...new Set(r.before.map((l) => l.guardian_id))].sort().map((id) => ({ id, actor: "system", data: { channel: "zalo", reason: "account_changed" } })),
     );
+    const first = {
+      channel: "zalo",
+      previousAccountId: r.was,
+      accountId: "fake-oa-typo",
+      endedCount: new Set(r.before.map((l) => l.guardian_id)).size,
+    };
+    expect(r.accountAudits).toEqual([{ id: A.id, actor: "system", data: first }]);
+    expect(r.later).toEqual([first, { channel: "zalo", previousAccountId: "fake-oa-typo", accountId: "fake-oa-empty", endedCount: 0 }]);
   });
 
   it("gives the lease to one claimer at a time, only while the login is active, and frees it after 60 seconds", async () => {

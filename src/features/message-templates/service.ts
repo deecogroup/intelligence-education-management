@@ -16,7 +16,7 @@ import { withTenant, type Tx } from "@/db";
 import { MESSAGE_SENDING_MODES, MESSAGE_TEMPLATE_CHANNELS, MESSAGE_TYPES, type MessageSendingMode, type MessageTemplateChannel, type MessageType } from "@/db/schema";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
-import { MESSAGE_TEMPLATE_SOURCES, isSeededType } from "@/lib/messaging/templates/catalog";
+import { MESSAGE_TEMPLATE_SOURCES, hasSmsText, isSeededType } from "@/lib/messaging/templates/catalog";
 import { placeholders } from "@/lib/messaging/templates/render";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { lockMessageSettings } from "@/lib/settings/tuition-reminders";
@@ -39,7 +39,7 @@ type TextRow = { source: "tenant" | "default"; message_type: MessageType; channe
 const CATALOG_TYPES = MESSAGE_TEMPLATE_SOURCES.filter((s) => isSeededType(s.type));
 
 /**
- * Every message type with its sending mode, switch and the two texts in use (AC1). Owner only.
+ * Every message type with its sending mode, switch and the texts in use (AC1). Owner only.
  * Without a settings row a type is automatic and on (defaults row 53).
  */
 export async function listMessageTypeSettings(ctx: PermissionContext, deps: MessageTemplatesDeps = {}): Promise<MessageTypeSettings[]> {
@@ -91,7 +91,7 @@ export async function listMessageTypeSettings(ctx: PermissionContext, deps: Mess
         version: row ? Number(row.version) : null,
         params: s.params,
         zalo: channelText(type, "zalo"),
-        sms: channelText(type, "sms"),
+        sms: hasSmsText(type) ? channelText(type, "sms") : null,
       };
     });
   });
@@ -170,7 +170,7 @@ export async function saveMessageTemplate(
   const parsed = saveTemplateSchema.safeParse(raw);
   if (!parsed.success) return fail("validation.invalid");
   const { type, channel, expectedRevision } = parsed.data;
-  if (!isSeededType(type)) return fail("validation.invalid");
+  if (!isSeededType(type) || (channel === "sms" && !hasSmsText(type))) return fail("validation.invalid");
   const body = normalizeTemplateBody(parsed.data.body);
   const problem = checkTemplateBody(type, channel, body);
   if (problem) return fail(problem.code, { fields: { body: problem.code }, ...(problem.meta ? { meta: problem.meta } : {}) });

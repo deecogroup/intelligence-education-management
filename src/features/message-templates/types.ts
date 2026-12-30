@@ -32,7 +32,8 @@ export type MessageTypeSettings = {
   /** The parameters this type's texts may use. */
   params: readonly TemplateParamName[];
   zalo: ChannelText;
-  sms: ChannelText;
+  /** Null for a type that goes by Zalo only. */
+  sms: ChannelText | null;
 };
 
 export type TemplateRevision = {

@@ -15,8 +15,15 @@ describe("template text checks (#130 AC2)", () => {
     for (const s of MESSAGE_TEMPLATE_SOURCES.filter((x) => isSeededType(x.type))) {
       const type = s.type as (typeof MESSAGE_TYPES)[number];
       expect(checkTemplateBody(type, "zalo", s.zalo), `${type} zalo`).toBeNull();
-      expect(checkTemplateBody(type, "sms", s.sms), `${type} sms`).toBeNull();
+      if (s.sms !== null) expect(checkTemplateBody(type, "sms", s.sms), `${type} sms`).toBeNull();
     }
+  });
+
+  it("has no SMS text for the invitation to follow on Zalo, and never a link in any SMS (#137)", () => {
+    expect(checkTemplateBody("zalo_follow_invite", "sms", "Mẫu")).toEqual({ code: "validation.invalid" });
+    expect(checkTemplateBody("zalo_follow_invite", "zalo", "Mời Phụ huynh\nLiên kết Zalo: {lien_ket_zalo}")).toBeNull();
+    // The button line is not part of the measured body.
+    expect(measureTemplate("zalo", "A\nLiên kết Zalo: {lien_ket_zalo}").used).toBe(1);
   });
 
   it("names every unknown parameter, in order, without repeating", () => {

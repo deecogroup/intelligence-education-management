@@ -8,14 +8,14 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import { STAFF_ROLES, type StaffRole } from "@/db/schema";
+import { MESSAGE_TYPES, STAFF_ROLES, type StaffRole } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
 import type { RequestContext } from "@/db/context";
 import { approveMessages, discardMessages, listWaitingMessages } from "@/features/message-approval/service";
 import { getMessageTypeSettings, listMessageTypeSettings, listTemplateRevisions, resetMessageTemplate, saveMessageSetting, saveMessageTemplate } from "@/features/message-templates/service";
 import { getMessage } from "@/features/message-log/service";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
-import { TEXT_MESSAGE_TYPES } from "@/lib/messaging/templates/catalog";
+import { offeredMessageTypes } from "@/lib/messaging/absence-messages-flag";
 import type { DeliverPayload } from "@/lib/messaging/queue/queues";
 import { can, isForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { setTuitionReminders } from "@/lib/settings/tuition-reminders";
@@ -213,7 +213,7 @@ describe("listing the types (AC1)", () => {
       const list = await listMessageTypeSettings(staff("owner"), { tx });
       // Not offered: a type without text yet (the Zalo invitation, #137), and the absence question while
       // FEATURE_ABSENCE_MESSAGES is off, as here (#136).
-      expect(list.map((t) => t.type).sort()).toEqual(TEXT_MESSAGE_TYPES.filter((t) => t !== "absence_follow_up").sort());
+      expect(list.map((t) => t.type).sort()).toEqual(offeredMessageTypes(MESSAGE_TYPES, false, false).sort());
       expect(list.map((t) => t.type)).not.toContain("weekly_owner_summary");
       const makeup = list.find((t) => t.type === "makeup_reminder")!;
       expect(makeup).toMatchObject({ sendingMode: "automatic", enabled: true, version: null });
@@ -221,7 +221,7 @@ describe("listing the types (AC1)", () => {
       expect(makeup.zalo.body).toContain("{ten_hoc_vien}");
       expect(makeup.zalo.preview).toContain("Lê Thu Hà (Mẫu)");
       expect(makeup.zalo.preview).not.toContain("{");
-      expect(makeup.sms.length).toMatchObject({ unit: "sms_segments", limit: 4, over: false });
+      expect(makeup.sms!.length).toMatchObject({ unit: "sms_segments", limit: 4, over: false });
       expect(makeup.zalo.length).toMatchObject({ unit: "zns_chars", limit: 400, over: false });
       expect(makeup.params).toContain("ten_lop");
       // the seed gives the center one edited SMS text: it is listed as the center's own
@@ -230,7 +230,7 @@ describe("listing the types (AC1)", () => {
       expect(absent.zalo.source).toBe("builtin");
       for (const t of list) {
         expect(t.zalo.body, t.type).not.toBe("");
-        expect(t.sms.body, t.type).not.toBe("");
+        expect(t.sms!.body, t.type).not.toBe("");
       }
     });
   });
@@ -277,7 +277,7 @@ describe("saving a template (AC2)", () => {
       await saveMessageTemplate({ tx }, owner, { type: "homework_reminder", channel: "sms", body: "Một", expectedRevision: null });
       const reset = await resetMessageTemplate({ tx }, owner, { type: "homework_reminder", channel: "sms", expectedRevision: 1 });
       expect(reset).toEqual({ ok: true, data: { revision: 1 } });
-      expect((await getMessageTypeSettings(owner, "homework_reminder", { tx }))!.sms.source).toBe("builtin");
+      expect((await getMessageTypeSettings(owner, "homework_reminder", { tx }))!.sms!.source).toBe("builtin");
       const again = await saveMessageTemplate({ tx }, owner, { type: "homework_reminder", channel: "sms", body: "Hai", expectedRevision: null });
       expect(again).toEqual({ ok: true, data: { changed: true, revision: 2 } });
       const staleReset = await resetMessageTemplate({ tx }, owner, { type: "homework_reminder", channel: "sms", expectedRevision: 1 });
@@ -295,7 +295,7 @@ describe("saving a template (AC2)", () => {
       const owner = staff("owner");
       const list = await listMessageTypeSettings(owner, { tx });
       const t = list.find((x) => x.type === "makeup_reminder")!;
-      const same = await saveMessageTemplate({ tx }, owner, { type: "makeup_reminder", channel: "sms", body: t.sms.body, expectedRevision: null });
+      const same = await saveMessageTemplate({ tx }, owner, { type: "makeup_reminder", channel: "sms", body: t.sms!.body, expectedRevision: null });
       expect(same).toEqual({ ok: true, data: { changed: false, revision: null } });
       expect(await audit(tx, "message_template.saved")).toHaveLength(0);
       const [n] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from message_template where message_type = 'makeup_reminder'`);
@@ -369,7 +369,7 @@ describe("saving a template (AC2)", () => {
       await as(staff("owner", B));
       const other = await getMessageTypeSettings(staff("owner", B), "makeup_reminder", { tx });
       expect(other!.sms).toMatchObject({ source: "builtin", overrideRevision: null });
-      expect(other!.sms.body).not.toContain("Chỉ của trung tâm A");
+      expect(other!.sms!.body).not.toContain("Chỉ của trung tâm A");
     });
   });
 });
@@ -393,9 +393,6 @@ describe("sending mode and switch (AC3)", () => {
         { type: "absent_notice", oldEnabled: true, newEnabled: true, oldMode: "automatic", newMode: "staff_approval" },
         { type: "absent_notice", oldEnabled: true, newEnabled: false, oldMode: "staff_approval", newMode: "staff_approval" },
       ]);
-      // A type without a text yet (0187) has no settings: a stored row would also stop the rollback.
-      expect(await saveMessageSetting({ tx }, owner, { type: "zalo_follow_invite", sendingMode: "automatic", enabled: false, expectedVersion: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
-      expect(await saveMessageTemplate({ tx }, owner, { type: "zalo_follow_invite", channel: "zalo", body: "Lời mời (mẫu)", expectedRevision: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
       expect(await saveMessageSetting({ tx }, owner, { type: "nope", sendingMode: "automatic", enabled: true, expectedVersion: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
       expect(await saveMessageSetting({ tx }, owner, { ...key, sendingMode: "sometimes", enabled: true, expectedVersion: 2 })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
     });
