@@ -8,6 +8,8 @@ import type { RequestContext } from "@/db/context";
 import { STAFF_ROLES } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
 import { dismissUnmatchedMessage, listUnmatchedMessages } from "@/features/unmatched-messages/service";
+import { storeInboundMessage, storeSharedPhone } from "@/lib/messaging/inbound/store";
+import { generateLinkCode } from "@/lib/messaging/zalo-link/code";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -104,6 +106,35 @@ describe("unmatched incoming messages (#135)", () => {
         ),
       );
       expect(JSON.stringify(page.rows)).not.toContain("sim-");
+    }));
+
+  // What the linking of #137 stores, read back by this list: ADR 0029 §2 and §3.
+  it("shows what the webhook keeps of link codes and shared phones, never a code or a Zalo id", () =>
+    scenario(async (tx) => {
+      const db = tx as unknown as Db;
+      const live = generateLinkCode();
+      const senderId = "sim-list137";
+      const sent = (text: string) => ({ externalId: randomUUID(), senderId, sentAt: null, content: { type: "text" as const, text } });
+      await storeInboundMessage(A.id, sent(generateLinkCode()), db, { linking: true });
+      await storeInboundMessage(A.id, sent(`Mã là ${live.toLowerCase().replaceAll("-", " ")}`), db, { linking: true });
+      await storeInboundMessage(A.id, { ...sent(""), content: { type: "unsupported", event: "user_send_image", caption: live } }, db, { linking: true });
+      await storeInboundMessage(A.id, sent(live), db, { linking: false });
+      await storeSharedPhone(A.id, { externalId: randomUUID(), senderId, sentAt: null, phone: "0100999001" }, { proven: true }, db);
+      const ctx = staff("owner");
+      await as(tx, ctx);
+      const page = await listUnmatchedMessages(ctx, null, { tx }, 5);
+      expect(page.rows.map((r) => r.content)).toEqual(
+        expect.arrayContaining([
+          { kind: "linkCode", outcome: "unknown" },
+          { kind: "text", text: "Mã là ***" },
+          { kind: "unsupported", caption: "***" },
+          { kind: "text", text: "***" },
+          { kind: "contact", outcome: "no_match", phone: "0100999001" },
+        ]),
+      );
+      const shown = JSON.stringify(page).toUpperCase();
+      expect(shown).not.toContain(live.slice(3, 7));
+      expect(shown).not.toContain("SIM-");
     }));
 
   it("lets the owner mark a message handled once, never a matched one or another center's", () =>

@@ -69,6 +69,8 @@ export type ValuesContext = {
   params: unknown;
   /** The `{lien_ket}` address, or null when none can be built (see deliver.ts). */
   link: string | null;
+  /** The address of `{lien_ket_zalo}` (the Zalo invitation, #137); absent for every other message. */
+  zaloLink?: string | null;
 };
 
 type Values = Partial<Record<TemplateParamName, string | null>>;
@@ -85,7 +87,7 @@ function localDateAndTime(iso: string | null, timeZone: string): [string | null,
 const dateOrNull = (v: string | null) => (v ? formatDate(v) : null);
 
 /** Parameters only the worker fills: a job's params can never set them. */
-const WORKER_ONLY: ReadonlySet<TemplateParamName> = new Set(["loi_chao", "lien_ket", "ten_khoa_hoc_tiep", "thoi_han_khoa", "han_uu_dai", "bai_tap"]);
+const WORKER_ONLY: ReadonlySet<TemplateParamName> = new Set(["lien_ket_zalo", "loi_chao", "lien_ket", "ten_khoa_hoc_tiep", "thoi_han_khoa", "han_uu_dai", "bai_tap"]);
 
 /** Longest `thay_doi` (TEMPLATE_PARAMS.thay_doi.maxLength). */
 const THAY_DOI_MAX = 30;
@@ -219,6 +221,7 @@ export function templateValues(v: RenderValues, ctx: ValuesContext): Values {
     phong: v.roomName,
     so_thay_doi_khac: v.changeCount === null ? null : String(Math.max(v.changeCount - 1, 0)),
     lien_ket: ctx.link,
+    lien_ket_zalo: ctx.zaloLink ?? null,
     ten_khoa_hoc_tiep: v.nextCourseName ?? null,
     thoi_han_khoa: courseStandingPhrase(v.sessionsLeft, v.courseEndsOn ?? null),
     bai_tap: homework ? homeworkPhrase(v.exerciseCount ?? null, v.exerciseTitles ?? null) : null,

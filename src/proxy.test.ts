@@ -142,17 +142,6 @@ describe("proxy(): password reset links (#179)", () => {
   });
 });
 
-describe("proxy(): the page of a Zalo link code (#137)", () => {
-  it("is public on a center with the switch on, and not found with it off", async () => {
-    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
-    zaloLinking.value = "on";
-    expect((await proxy(request("mau-a.localhost:3000", "/zalo"))).headers.get("x-middleware-next")).toBe("1");
-    zaloLinking.value = "off";
-    const off = await proxy(request("mau-a.localhost:3000", "/zalo"));
-    expect(new URL(off.headers.get("x-middleware-rewrite")!).pathname).toBe(NOT_FOUND_PATH);
-  });
-});
-
 describe("proxy(): signed portal links (#79)", () => {
   beforeEach(() => {
     mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });

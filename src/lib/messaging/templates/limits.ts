@@ -14,10 +14,10 @@ export const ZNS_MAX_URL_CHARS = 200;
 /** Zalo ZNS: the label of the call-to-action button ("Xem lịch học"). */
 export const ZNS_MAX_BUTTON_LABEL_CHARS = 30;
 
-const LINK_LINE = /^(.*): \{lien_ket\}$/;
+const LINK_LINE = /^(.*): \{lien_ket(?:_zalo)?\}$/;
 
 /**
- * A Zalo text as ZNS registers it: the line "<label>: {lien_ket}" becomes the call-to-action
+ * A Zalo text as ZNS registers it: the line "<label>: {lien_ket}" (or {lien_ket_zalo}) becomes the call-to-action
  * button (label + URL), so it is not part of the template's body text and its URL does not
  * count against ZNS_MAX_BODY_CHARS (it is checked against ZNS_MAX_URL_CHARS instead). Assumption
  * like the limits above; a link anywhere else stays in the body.

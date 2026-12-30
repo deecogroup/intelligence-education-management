@@ -40,6 +40,9 @@
 //   - data_export.build: one job per owner's data export, `{ tenantId, exportId, requestedBy }` only
 //     (data-export.ts, issue #181); data_export.cleanup: hourly, per active tenant, deletes expired
 //     exports' files and fails exports stuck for over 6 hours;
+//   - zalo.invites: every ten minutes, only while FEATURE_ZALO_LINKING is on, per active tenant files the one
+//     invitation to follow the center on Zalo for the parents who are due; zalo.code_cleanup: daily, also with the
+//     switch off, deletes link codes over 30 days old (zalo-invites.ts, issue #137, ADR 0029);
 //   - auth.signed_out_cleanup: hourly, deletes the ended windows of the per-IP sign-in counters
 //     across centers (db/platform.ts, issue #361) and of the per-user request counters (#575);
 //   - ops.queue_alerts: every five minutes, alerts on failed messages and a delivery backlog
@@ -104,6 +107,11 @@ import {
   USAGE_COUNT_QUEUE,
   USAGE_COUNT_TZ,
   USAGE_RECALCULATE_QUEUE,
+  ZALO_CODE_CLEANUP_CRON,
+  ZALO_CODE_CLEANUP_QUEUE,
+  ZALO_CODE_CLEANUP_TZ,
+  ZALO_INVITES_CRON,
+  ZALO_INVITES_QUEUE,
   parseDataExportPayload,
   parseDeliverPayload,
   parseStaffMessagePayload,
@@ -129,6 +137,7 @@ import { registerWeeklySummaryRenderer, weeklySummaryJobEnabled, weeklySummaryTe
 import { referralRewardJobEnabled, rewardReferralsTenants } from "./referral-reward";
 import { scheduleNoticesTenant, scheduleNoticesTenants } from "./schedule-notices";
 import { countUsageTenants, recalculateUsageTenants } from "./usage-count";
+import { zaloCodeCleanupTenants, zaloInvitesJobEnabled, zaloInvitesTenant, zaloInvitesTenants } from "./zalo-invites";
 import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
 
 export type MessageWorker = { boss: PgBoss; stop: () => Promise<void> };
@@ -431,6 +440,31 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   } else {
     await boss.unschedule(ABSENCE_SWEEP_QUEUE);
   }
+
+  // The one invitation to follow the center on Zalo (issue #137, ADR 0029 §7), only while FEATURE_ZALO_LINKING is on.
+  if (zaloInvitesJobEnabled(config)) {
+    await boss.work(ZALO_INVITES_QUEUE, reported(ZALO_INVITES_QUEUE, async () => {
+      const total = await zaloInvitesTenants(
+        await listActiveTenantIds(),
+        (tenantId, name) => log(`zalo.invites: tenant ${tenantId} failed (${name}), next tenant`),
+        (tenantId) => zaloInvitesTenant(tenantId, { jobs, channels }),
+      );
+      if (total.filed > 0) log(`zalo.invites: ${total.filed} invitation(s) filed`);
+    }));
+    await boss.schedule(ZALO_INVITES_QUEUE, ZALO_INVITES_CRON);
+  } else {
+    // pg-boss keeps schedules in the database: drop one left by an earlier start with the flag on.
+    await boss.unschedule(ZALO_INVITES_QUEUE);
+  }
+
+  // Old link codes, and the Zalo ids they hold, are deleted daily, also with the switch off.
+  await boss.work(ZALO_CODE_CLEANUP_QUEUE, reported(ZALO_CODE_CLEANUP_QUEUE, async () => {
+    const total = await zaloCodeCleanupTenants(await listActiveTenantIds(), (tenantId, name) =>
+      log(`zalo.code_cleanup: tenant ${tenantId} failed (${name}), next tenant`),
+    );
+    if (total > 0) log(`zalo.code_cleanup: ${total} old code(s) deleted`);
+  }));
+  await boss.schedule(ZALO_CODE_CLEANUP_QUEUE, ZALO_CODE_CLEANUP_CRON, null, { tz: ZALO_CODE_CLEANUP_TZ });
 
   // Schedule change notices (issue #139): closed windows become one message per affected student.
   await boss.work(SCHEDULE_NOTICES_QUEUE, reported(SCHEDULE_NOTICES_QUEUE, async () => {

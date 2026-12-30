@@ -110,6 +110,8 @@ export const PERMISSION_KEY = /^[a-z][a-z_]{0,31}(\.[a-z][a-z_]{0,31}){1,3}$/;
 
 /** A non-negative row count. */
 const COUNT = z.number().int().nonnegative().max(1_000_000);
+/** As message_channel_credential_account_id_check. */
+const CHANNEL_ACCOUNT_ID = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 /** An amount in VND: a non-negative integer (money is never a float). */
 const VND = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 /** A signed amount in VND (a total that voids and refunds can bring below zero). */
@@ -2044,6 +2046,15 @@ export const AUDIT_METADATA_SCHEMAS = {
   "absence_review.dismissed": {
     /** Later replies closed with it. */
     laterCount: COUNT,
+  },
+  // Another Official Account (0192, #137). The account ids are the center's own and public (`https://zalo.me/<id>`),
+  // never a person's; the old one is kept nowhere else.
+  "message_channel.account_changed": {
+    channel: z.enum(CREDENTIAL_CHANNELS),
+    previousAccountId: CHANNEL_ACCOUNT_ID,
+    accountId: CHANNEL_ACCOUNT_ID,
+    /** Parents whose link ended with the change ("link" is not allowed in a key: isForbiddenMetadataKey). */
+    endedCount: COUNT,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { MESSAGE_RELATED_TYPE_OF, MESSAGE_TYPES } from "@/db/schema";
 import { formatVnd, parseVnd } from "@/lib/format/money";
 import vi from "../../../../messages/vi.json";
-import { DRAFT_MESSAGE_TYPES, MESSAGE_TEMPLATE_SOURCES, MESSAGE_TYPES_WITHOUT_TEXT, TEMPLATE_CHANNELS, TEXT_MESSAGE_TYPES, isSeededType } from "./catalog";
+import { DRAFT_MESSAGE_TYPES, MESSAGE_TEMPLATE_SOURCES, TEMPLATE_CHANNELS, hasSmsText, isSeededType } from "./catalog";
 import { MESSAGES_DOCS_DIR, generatedDocs, generatedI18n, unexpectedMessageDocs } from "./generate";
 import {
   SMS_MAX_CHARS,
@@ -23,7 +23,9 @@ import { desiredDefaults } from "./sync-plan";
 
 const root = path.resolve(import.meta.dirname, "../../../..");
 const sources = MESSAGE_TEMPLATE_SOURCES;
-const texts = sources.flatMap((s) => TEMPLATE_CHANNELS.map((c) => ({ s, channel: c, body: s[c] as string })));
+const texts = sources.flatMap((s) => TEMPLATE_CHANNELS.flatMap((c) => (s[c] === null ? [] : [{ s, channel: c, body: s[c] as string }])));
+/** The types that go by Zalo only (no SMS text). */
+const ZALO_ONLY = ["zalo_follow_invite"];
 /** A whole word, Vietnamese letters included (\b only knows ASCII letters). */
 const word = (w: string) => new RegExp(`(?<!\\p{L})(${w})(?!\\p{L})`, "iu");
 const label = (t: { s: { type: string }; channel: string }) => `${t.s.type}/${t.channel}`;
@@ -31,10 +33,11 @@ const label = (t: { s: { type: string }; channel: string }) => `${t.s.type}/${t.
 describe("message template catalog", () => {
   it("has one template per message type that has a text, plus the drafts (AC1)", () => {
     const seeded = sources.filter((s) => isSeededType(s.type)).map((s) => s.type);
-    expect([...seeded].sort()).toEqual([...TEXT_MESSAGE_TYPES].sort());
+    expect([...seeded].sort()).toEqual([...MESSAGE_TYPES].sort());
     expect(sources.filter((s) => !isSeededType(s.type)).map((s) => s.type)).toEqual([...DRAFT_MESSAGE_TYPES]);
     for (const d of DRAFT_MESSAGE_TYPES) expect(MESSAGE_TYPES as readonly string[]).not.toContain(d);
-    for (const t of MESSAGE_TYPES_WITHOUT_TEXT) expect(isSeededType(t), t).toBe(false);
+    expect(sources.filter((s) => s.sms === null).map((s) => s.type)).toEqual(ZALO_ONLY);
+    for (const t of MESSAGE_TYPES) expect(hasSmsText(t), t).toBe(!ZALO_ONLY.includes(t));
     expect(new Set(sources.map((s) => s.i18nKey)).size).toBe(sources.length);
   });
 
@@ -46,7 +49,7 @@ describe("message template catalog", () => {
 
   it("declares every parameter it uses, and uses every parameter it declares (AC2)", () => {
     for (const s of sources) {
-      const used = new Set([...placeholders(s.zalo), ...placeholders(s.sms)]);
+      const used = new Set([...placeholders(s.zalo), ...placeholders(s.sms ?? "")]);
       expect([...used].sort(), s.type).toEqual([...s.params].sort());
       for (const p of s.params) expect(isTemplateParamName(p), `${s.type}: ${p}`).toBe(true);
     }
@@ -61,7 +64,7 @@ describe("message template catalog", () => {
       for (const p of row.parameters) expect(p).toMatch(/^[a-z][a-z0-9_]{0,39}$/);
       expect(row.body.normalize("NFC")).toBe(row.body);
     }
-    expect(desiredDefaults()).toHaveLength(TEXT_MESSAGE_TYPES.length * 2);
+    expect(desiredDefaults()).toHaveLength(MESSAGE_TYPES.length * 2 - ZALO_ONLY.length);
   });
 
   it("stays within the assumed Zalo ZNS limits with every parameter at its maximum", () => {
@@ -70,7 +73,7 @@ describe("message template catalog", () => {
       const { body, buttonLabel } = znsParts(t.body);
       expect(znsChars(renderAtMaxLength(body)), label(t)).toBeLessThanOrEqual(ZNS_MAX_BODY_CHARS);
       // A link is only ever the button: never inside a sentence of the body.
-      expect(body, label(t)).not.toContain("{lien_ket}");
+      expect(body, label(t)).not.toMatch(/\{lien_ket(_zalo)?\}/);
       if (buttonLabel !== null) {
         expect(placeholders(buttonLabel), label(t)).toEqual([]);
         expect(znsChars(buttonLabel), label(t)).toBeLessThanOrEqual(ZNS_MAX_BUTTON_LABEL_CHARS);
@@ -151,9 +154,10 @@ describe("message template catalog", () => {
       if (s.audience === "guardian") expect(s.zalo.split("\n")[0], s.type).toBe("Kính gửi Quý phụ huynh,");
       if (s.audience !== "owner") {
         expect(s.zalo, s.type).toMatch(/\nTrân trọng,\n\{ten_trung_tam\}$/);
-        expect(s.sms, s.type).toMatch(/^\{ten_trung_tam\}: /);
-        // The question about an absence may be asking which student, so it names none (ADR 0030).
-        if (s.type === "absence_follow_up") expect(s.params).not.toContain("ten_hoc_vien");
+        if (s.sms !== null) expect(s.sms, s.type).toMatch(/^\{ten_trung_tam\}: /);
+        // The question about an absence may be asking which student, so it names none (ADR 0030); the
+        // invitation to follow on Zalo names the center only (ADR 0029 §7).
+        if (s.type === "absence_follow_up" || s.type === "zalo_follow_invite") expect(s.params).not.toContain("ten_hoc_vien");
         else expect(`${s.zalo}\n${s.sms}`, s.type).toMatch(/học viên \{ten_hoc_vien\}/i);
       }
       // A text sent to a guardian or the student addresses neither after the greeting.

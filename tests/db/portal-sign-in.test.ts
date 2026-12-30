@@ -1314,6 +1314,8 @@ describe("SECURITY DEFINER inventory", () => {
       // 0187 (#137, ADR 0029): the only paths to guardian_link_code, and what staff may do with a parent's Zalo
       // links. Staff (owner, branch manager, sales; the state also the accountant) for a child row security
       // shows them; ids, a state and dates only, never a hash or a Zalo id. The use of a code: system only.
+      // 0192 (#137): deletes codes older than 30 days; system actor of the center only. Answers a count.
+      "app_guardian_link_code_cleanup()",
       "app_guardian_link_code_create(p_student_id uuid, p_guardian_id uuid, p_code_hash text)",
       "app_guardian_link_code_state(p_code_id uuid)",
       "app_guardian_link_code_use(p_code_hash text, p_external_user_id text)",
@@ -1616,7 +1618,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_zalo_invite_code_create(p_message_id uuid, p_phone text, p_code_hash text)",
       "app_zalo_invites_due()",
       "app_zalo_link_shared_phone(p_external_user_id text, p_phone text, p_proven boolean)",
-      // 0192 (#514): the caller's students with a parent linked to Zalo now, for the owner overview's figure;
+      // 0193 (#514): the caller's students with a parent linked to Zalo now, for the owner overview's figure;
       // student ids only, for the roles that see student records (42501 otherwise); read-only.
       "app_zalo_linked_students()",
       "attendance_guard()",

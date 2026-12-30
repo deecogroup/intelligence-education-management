@@ -25,10 +25,13 @@ export function TemplateEditor({
   type,
   text,
   params,
+  zaloOnly = false,
 }: {
   type: MessageType;
   text: ChannelText;
   params: readonly TemplateParamName[];
+  /** The type has no SMS text: without a Zalo template id nothing is sent. */
+  zaloOnly?: boolean;
 }) {
   const channel: MessageTemplateChannel = text.channel;
   const t = useTranslations("messageSettings.editor");
@@ -147,7 +150,7 @@ export function TemplateEditor({
         <p className="text-sm text-muted-foreground">{t("paramsHint")}</p>
         <ul className="flex flex-wrap gap-2" data-testid="editor-params">
           {params
-            .filter((p) => !(channel === "sms" && p === "lien_ket"))
+            .filter((p) => !(channel === "sms" && (p === "lien_ket" || p === "lien_ket_zalo")))
             .map((p) => (
               <li key={p}>
                 <Button type="button" variant="outline" className="h-touch max-w-full font-mono text-xs md:h-9" onClick={() => insert(p)} disabled={pending} title={tp(p)} aria-label={t("insertParam", { name: `{${p}}`, label: tp(p) })} data-testid={`param-${p}`}>
@@ -174,7 +177,12 @@ export function TemplateEditor({
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={zaloIdId}>{t("zaloId")}</Label>
           <Input id={zaloIdId} value={zaloId} onChange={(e) => setZaloId(e.target.value)} disabled={pending} maxLength={64} autoComplete="off" aria-invalid={idInvalid ? true : undefined} data-testid="editor-zalo-id" />
-          <p className="text-sm text-muted-foreground">{t("zaloIdHint")}</p>
+          <p className="text-sm text-muted-foreground">{t(zaloOnly ? "zaloIdHintZaloOnly" : "zaloIdHint")}</p>
+          {zaloOnly ? (
+            <p className="text-sm text-muted-foreground" data-testid="editor-zalo-only">
+              {t("zaloOnlyNote")}
+            </p>
+          ) : null}
           {idInvalid ? (
             <p role="alert" className="text-sm text-destructive">
               {te("template.invalid_zalo_id")}
