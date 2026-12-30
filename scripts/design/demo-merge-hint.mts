@@ -1,7 +1,7 @@
 // Design-only pages for #651: the hint on the merge preview ("Gộp hồ sơ", side by side view of two students) that says the extra fields
-// ("Thông tin thêm") of both records are combined. Proposal for the owner to OK; the real screen (src/app/staff/students/[studentId]/merge) is
-// not changed here. Static pages under /design/651/ written by build-demo.mts: no app code, no database, only generated, obviously fake sample data.
-// The Vietnamese text is in COPY; the hint moves to messages/vi.json (`recordMerge.compare.customHint`) when the owner approves.
+// ("Thông tin thêm") of both records are combined. Approved by the owner and built on the real screen (src/app/staff/students/[studentId]/merge);
+// kept as the reference. Static pages under /design/651/ written by build-demo.mts: no app code, no database, only generated, obviously fake sample data.
+// The Vietnamese text is in COPY; the hint mirrors `recordMerge.compare.customHint` in messages/vi.json.
 // Rule shown: the hint appears under the "Thông tin thêm" row only when the two records' extra fields differ (that row is then in the list of
 // differences); when they are identical the row is collapsed under "Giống nhau" and there is no hint. Removed fields are never named.
 // Look at every page at 375 px and at 1280 px.
@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 export const MERGE_HINT_DEMO_DIR = "design/651";
 
 const COPY = {
-  strip: "Bản thiết kế đề xuất (#651): gợi ý khi gộp thông tin thêm. Dữ liệu mẫu, không lưu.",
+  strip: "Bản thiết kế đã được duyệt (#651): gợi ý khi gộp thông tin thêm. Dữ liệu mẫu, không lưu.",
   stripMenu: "Xem các màn hình khác",
   stripBack: "Về trang chọn vai trò",
   center: "Trung tâm Mẫu A",
