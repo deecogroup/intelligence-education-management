@@ -141,6 +141,13 @@ export const TEMPLATE_PARAMS = {
     maxLength: 200,
     example: "https://mau-a.example.com/l/Xy7mau",
   },
+  lien_ket_zalo: {
+    kind: "link",
+    description:
+      "Address of the center's page that links a parent's Zalo (ADR 0029 §2): https:// + tenant subdomain + root domain + /zalo# + a one-time code, made by the worker right before sending. The stored text keeps /zalo#***. Becomes the button URL of the Zalo template.",
+    maxLength: 200,
+    example: "https://mau-a.example.com/zalo#LK-DEMA-DEMA-DEMA",
+  },
   ten_khoa_hoc_tiep: {
     kind: "name",
     description:

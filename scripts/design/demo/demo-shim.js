@@ -52,6 +52,15 @@
     location.href = BASE + to;
   }, true);
 
+  // "Mở Zalo" of the page /zalo (#137): the demo center has no real Zalo account, so nothing is opened.
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href^="https://zalo.me/"]') : null;
+    if (!a) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    toast("Đây là bản xem thử: không mở Zalo.");
+  }, true);
+
   // Links that leave the demo or download something.
   document.addEventListener("click", function (e) {
     var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;

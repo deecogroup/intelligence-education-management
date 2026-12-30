@@ -8,7 +8,14 @@ export function absenceMessagesEnabled(config: { FEATURE_ABSENCE_MESSAGES: "on" 
   return config.FEATURE_ABSENCE_MESSAGES === "on";
 }
 
-/** The message types the staff screens offer (the log filter, message settings): the question only with the feature on. */
-export function offeredMessageTypes<T extends string>(types: readonly T[], enabled: boolean = absenceMessagesEnabled()): T[] {
-  return types.filter((t) => enabled || t !== "absence_follow_up");
+/**
+ * The message types the staff screens offer (the log filter, message settings): the absence question and the
+ * Zalo invitation (#137) only with their feature on.
+ */
+export function offeredMessageTypes<T extends string>(
+  types: readonly T[],
+  enabled: boolean = absenceMessagesEnabled(),
+  zaloLinking: boolean = env().FEATURE_ZALO_LINKING === "on",
+): T[] {
+  return types.filter((t) => (enabled || t !== "absence_follow_up") && (zaloLinking || t !== "zalo_follow_invite"));
 }

@@ -22,6 +22,7 @@ message type. The owner reviews wording; a center can override a type and channe
 | [Chuyển lớp](class-change.md) | `class_change` | Yes |
 | [Đề nghị xác nhận đồng ý](consent-request.md) | `consent_request` | Yes |
 | [Xác nhận buổi học thử](trial-confirmation.md) | `trial_confirmation` | Yes |
+| [Mời theo dõi Zalo](zalo-follow-invite.md) | `zalo_follow_invite` | Yes |
 | [Báo cáo tuần](weekly-owner-summary.md) | `weekly_owner_summary` | No (draft, week 5) |
 
 Written by hand, not generated: [one-time-code.md](one-time-code.md) (sign-in codes never go
