@@ -8555,6 +8555,35 @@ Rollback refuses while an audit entry has a new action or a message, template or
 with the table. In tests `ROLLBACK_0187` / `REAPPLY_0187` are in `tests/db/rollback-0187.ts`; `ROLLBACK_0186` runs
 `ROLLBACK_0187` first and `REAPPLY_0186` re-applies it last. `ROLLBACK_0187` runs `ROLLBACK_0188` first. Tests: `tests/db/zalo-linking.test.ts`.
 
+### Migrated: clean-up of Zalo link codes (issue #137, `drizzle/0189_zalo_link_code_cleanup.sql`, ADR `0029`)
+
+Journal idx 154, tag `0189_zalo_link_code_cleanup` (`when` 1800080000000, after `0188_absence_conversations`, idx 153);
+snapshot `0189_snapshot.json` chained after `0188_snapshot.json`. The last schema change of #137.
+
+- `app_guardian_link_code_cleanup() -> integer` (definer, `system` actor of a center, else 42501): deletes the center's codes
+  made more than 30 days ago, used or not, and with them the Zalo ids in `used_by`. Links stay.
+- Audit action `message_channel.account_changed`, entity `tenant`, no branch: `channel`, `previousAccountId`, `accountId`
+  (the center's own public ids), `endedCount`.
+
+**Contract for the builder (#137, invitation).**
+
+```
+// src/lib/messaging/zalo-link/links.ts, inside withSystemActor
+deleteOldLinkCodes(tx) -> number        // daily, for every active center, also while FEATURE_ZALO_LINKING is off
+// src/lib/messaging/credentials/store.ts, connect(): on every change of the account id, in the same transaction
+writeAudit(tx, { action: "message_channel.account_changed", entityType: "tenant", entityId: tenantId,
+                 metadata: { channel, previousAccountId, accountId, endedCount }, actor: { type: "system" } })
+```
+
+The type, its rules, the due list and the code of an invitation are complete in `0187`; the text, `{lien_ket_zalo}` and
+the job need no schema. The job takes `pg_try_advisory_xact_lock(hashtextextended('zalo_invites:' || tenant id, 0))` before
+`listZaloInvitesDue` and files in the same transaction. The text stored for approval goes through `redactLinkCodes` too:
+the CHECK on `message` refuses a code in any status.
+
+Rollback refuses while an audit entry has the new action. In tests `ROLLBACK_0189` / `REAPPLY_0189` are in
+`tests/db/rollback-0189.ts`; `ROLLBACK_0188` runs `ROLLBACK_0189` first and `REAPPLY_0188` re-applies it last. Tests:
+`tests/db/zalo-linking.test.ts`.
+
 ### Migrated: weekly owner summary (issue #162, `drizzle/0183_owner_weekly_summary.sql`, ADR `0023`)
 
 Journal idx 148, tag `0183_owner_weekly_summary` (`when` 1799600000000, after `0182_promotion_conditions_jit_off`,

@@ -953,6 +953,12 @@ export const AUDIT_ACTIONS = [
   "guardian.channel_unlinked",
   /** Staff made a link code (QR code) for a parent. Entity = the `guardian`. */
   "guardian.link_code_created",
+  /**
+   * The operator connected another Official Account for the center (`pnpm zalo:connect --change-account`,
+   * migration 0189): written on every change, also when no parent was linked. Entity = `tenant`, no branch.
+   * Next to it, each parent whose link ended has a `guardian.channel_unlinked` entry.
+   */
+  "message_channel.account_changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

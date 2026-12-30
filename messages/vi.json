@@ -9282,7 +9282,8 @@
       "inbound_message_reviewed": "Đổi trạng thái tin nhắn phụ huynh gửi đến",
       "guardian_channel_linked": "Liên kết Zalo với phụ huynh",
       "guardian_channel_unlinked": "Gỡ liên kết Zalo của phụ huynh",
-      "guardian_link_code_created": "Tạo mã liên kết Zalo cho phụ huynh"
+      "guardian_link_code_created": "Tạo mã liên kết Zalo cho phụ huynh",
+      "message_channel_account_changed": "Đổi Zalo OA của trung tâm"
     },
     "entity": {
       "tenant": "Trung tâm",

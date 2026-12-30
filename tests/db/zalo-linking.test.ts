@@ -9,10 +9,12 @@ import { anonymousContext, type RequestContext } from "@/db/context";
 import { STAFF_ROLES, type StaffRole } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
 import type { Result } from "@/lib/errors";
-import { generateLinkCode } from "@/lib/messaging/zalo-link/code";
+import { writeAudit } from "@/lib/audit/write";
+import { generateLinkCode, hashLinkCode } from "@/lib/messaging/zalo-link/code";
 import {
   createInviteLinkCode,
   createStaffLinkCode,
+  deleteOldLinkCodes,
   getGuardianZaloStatus,
   getLinkCodeState,
   getZaloAccountId,
@@ -25,6 +27,7 @@ import {
 } from "@/lib/messaging/zalo-link/links";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0187, ROLLBACK_0187 } from "./rollback-0187";
+import { REAPPLY_0189, ROLLBACK_0189 } from "./rollback-0189";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -522,6 +525,84 @@ describe("the invitation", () => {
       expect(await store("https://mau-a.example.com/zalo#***")).toBeNull();
       expect(await rows(tx, sql`select related_ok, cancelled from app_message_render_values(${id})`)).toEqual([{ related_ok: true, cancelled: false }]);
     }));
+});
+
+describe("clean-up of old codes (0189)", () => {
+  // As the owner role: the app role reads no code. The function is tested as the app role below. The seed has a
+  // code of its own, which may be old: both cases clean up once first.
+  const plant = (tx: Tx, t: SeedTenant, guardianId: string, ageDays: number, usedBy: string | null) =>
+    as(tx, system(t), async () => {
+      const id = randomUUID();
+      await tx.execute(sql`insert into guardian_link_code (id, tenant_id, channel, guardian_id, source, code_hash, expires_at, created_at, used_at, used_by, outcome)
+        values (${id}, ${t.id}, 'zalo', ${guardianId}, 'invitation', ${hashLinkCode(generateLinkCode())}, now() + make_interval(days => ${7 - ageDays}),
+                now() - make_interval(days => ${ageDays}, mins => 1), ${usedBy ? sql`now()` : null}, ${usedBy}, ${usedBy ? "linked" : null})`);
+      return id;
+    });
+  const left = (tx: Tx, t: SeedTenant) =>
+    as(tx, system(t), async () => (await rows<{ id: string }>(tx, sql`select id from guardian_link_code`)).map((r) => r.id));
+
+  it("deletes the center's codes of over 30 days for every parent, used or not, and nothing else", () =>
+    scenario(async (tx) => {
+      await as(tx, system(), () => deleteOldLinkCodes(tx));
+      const [f, g] = [await family(tx), await family(tx)];
+      const old = [await plant(tx, A, f.guardianId, 30, "z1"), await plant(tx, A, g.guardianId, 45, null)];
+      const kept = [await plant(tx, A, f.guardianId, 29, "z1"), await plant(tx, A, g.guardianId, 0, null)];
+      const [other] = await as(tx, system(B), () => rows<{ id: string }>(tx, sql`select id from guardian where merged_into_id is null limit 1`));
+      const foreign = await plant(tx, B, other.id, 45, "z2");
+      const live = await inviteCode(tx, f);
+      expect((await redeem(tx, live, "z1")).outcome).toBe("linked");
+      expect(await as(tx, system(), () => deleteOldLinkCodes(tx))).toBe(2);
+      const ids = await left(tx, A);
+      for (const id of old) expect(ids).not.toContain(id);
+      for (const id of kept) expect(ids).toContain(id);
+      expect(await left(tx, B), "another center").toContain(foreign);
+      expect(await linksOf(tx, f.guardianId), "the link stays").toEqual([{ u: "z1", source: "invitation" }]);
+      expect(await as(tx, system(), () => deleteOldLinkCodes(tx)), "again").toBe(0);
+    }, owner.db));
+
+  it("runs as the app role for the system actor of a center only", () =>
+    scenario(async (tx) => {
+      await as(tx, system(), () => deleteOldLinkCodes(tx));
+      expect(await as(tx, system(), () => deleteOldLinkCodes(tx))).toBe(0);
+      for (const ctx of [...STAFF_ROLES.map((r) => staff(r)), anonymousContext(A.id)]) {
+        await setRequestContext(tx, ctx);
+        expect(await code(tx, deleteOldLinkCodes), ctx.role ?? "anonymous").toBe("42501");
+      }
+    }));
+
+  it("rolls back and re-applies, and refuses while an account change is on record", () =>
+    scenario(async (tx) => {
+      const state = async () =>
+        (
+          await rows(
+            tx,
+            sql`select to_regprocedure('app_guardian_link_code_cleanup()') is not null as fn,
+                       (select pg_get_constraintdef(oid) like '%message_channel.account_changed%' from pg_constraint where conname = 'audit_log_action_check') as action`,
+          )
+        )[0];
+      expect(await state()).toEqual({ fn: true, action: true });
+      await tx.execute(sql.raw(ROLLBACK_0189));
+      expect(await state()).toEqual({ fn: false, action: false });
+      await tx.execute(sql.raw(REAPPLY_0189));
+      expect(await state()).toEqual({ fn: true, action: true });
+      await as(tx, system(), () =>
+        writeAudit(tx, {
+          action: "message_channel.account_changed",
+          entityType: "tenant",
+          entityId: A.id,
+          metadata: { channel: "zalo", previousAccountId: "fake-oa-1", accountId: "fake-oa-2", endedCount: 0 },
+          actor: { type: "system" },
+        }),
+      );
+      expect(await audits(tx, A.id)).toContainEqual({
+        action: "message_channel.account_changed",
+        actor: "system",
+        data: { channel: "zalo", previousAccountId: "fake-oa-1", accountId: "fake-oa-2", endedCount: 0 },
+      });
+      await expect(tx.transaction((sp) => sp.execute(sql.raw(ROLLBACK_0189)))).rejects.toMatchObject({
+        cause: { message: expect.stringMatching(/message_channel.account_changed entries.*before rolling back 0189/) },
+      });
+    }, owner.db));
 });
 
 describe("rollback of 0187", () => {
