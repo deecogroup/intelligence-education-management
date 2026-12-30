@@ -8052,7 +8052,7 @@
       "off": "Tắt",
       "hintAutomatic": "Tin nhắn được gửi tự động khi đến giờ gửi (ngoài giờ không gửi tin).",
       "hintApproval": "Tin nhắn chờ nhân viên duyệt ở mục Chờ duyệt rồi mới được gửi.",
-      "hintAutomaticOnly": "Tin này luôn được gửi tự động, vì chờ duyệt thì phụ huynh nhận câu hỏi quá muộn. Nếu tắt, báo vắng còn thiếu thông tin được chuyển cho nhân viên.",
+      "hintAutomaticOnly": "Tin này luôn được gửi tự động, không qua duyệt, để phụ huynh nhận câu hỏi kịp thời. Nếu tắt, báo vắng còn thiếu thông tin sẽ được chuyển cho nhân viên xử lý.",
       "appliesFromNow": "Chỉ áp dụng cho tin nhắn được tạo từ bây giờ.",
       "save": "Lưu cách gửi",
       "saving": "Đang lưu…",
