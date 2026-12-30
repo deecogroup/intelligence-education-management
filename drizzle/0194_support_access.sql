@@ -1,6 +1,5 @@
 -- Platform support access: tables, functions, audit actions (issue #185; ADR 0027 §13, PR 5).
--- Journal idx 157 (`when` 1800480000000), tag 0194_support_access, after 0192_zalo_link_code_cleanup. 0193 is left for
--- open work; whichever merges later rechains (idx, `when`, prevId, rollback chain).
+-- Journal idx 158 (`when` 1800480000000), tag 0194_support_access, after 0193_zalo_linked_students.
 --
 -- Nothing calls this yet: no application code uses the support login, and FEATURE_SUPPORT_ACCESS comes with PR 6.
 --

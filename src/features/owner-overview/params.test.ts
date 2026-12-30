@@ -54,6 +54,14 @@ describe("teaching list URL state (issue #158)", () => {
     expect(parseTeachingListParams({ kind: "makeup" }, NOW)).toMatchObject({ status: null, problem: true });
     expect(parseTeachingListParams({ kind: "sessions", status: "expired" }, NOW)).toMatchObject({ status: null, problem: true });
   });
+  it("takes the portal sign-in list with a page, a positive whole number, for that list only (#514)", async () => {
+    const { parseTeachingListParams } = await import("./params");
+    expect(parseTeachingListParams({ kind: "signins" }, NOW)).toMatchObject({ kind: "signins", page: 1, problem: false });
+    expect(parseTeachingListParams({ kind: "signins", page: "3" }, NOW)).toMatchObject({ page: 3, problem: false });
+    for (const page of ["0", "-1", "1.5", "abc", "02", "99999999"]) expect(parseTeachingListParams({ kind: "signins", page }, NOW), page).toMatchObject({ page: 1, problem: true });
+    expect(parseTeachingListParams({ kind: "sessions", page: "2" }, NOW)).toMatchObject({ problem: true });
+    expect(parseTeachingListParams({ kind: "signins", report: "late" }, NOW)).toMatchObject({ problem: true });
+  });
   it("ignores a branch that is not a UUID with a notice", async () => {
     const { parseTeachingListParams } = await import("./params");
     expect(parseTeachingListParams({ kind: "sessions", branch: "x" }, NOW)).toMatchObject({ branchId: null, branchProblem: true, problem: false });

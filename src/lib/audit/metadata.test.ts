@@ -595,6 +595,7 @@ describe("audit log viewer metadata (issue #180)", () => {
 describe("owner overview list metadata (issue #158)", () => {
   it("student.list_viewed keeps the optional list code and drops anything else", () => {
     expect(validateAuditMetadata("student.list_viewed", { rows: 3, searched: false, list: "makeup_credits" })).toEqual({ data: { rows: 3, searched: false, list: "makeup_credits" }, dropped: [] });
+    expect(validateAuditMetadata("student.list_viewed", { rows: 3, searched: false, list: "portal_sign_ins" }).dropped).toEqual([]);
     expect(validateAuditMetadata("student.list_viewed", { rows: 3, searched: false }).dropped).toEqual([]);
     expect(validateAuditMetadata("student.list_viewed", { rows: 3, searched: false, list: "Nguyen Van A" }).dropped).toEqual(["list"]);
   });

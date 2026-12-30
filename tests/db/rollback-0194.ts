@@ -1,7 +1,7 @@
 /**
  * Rolling back an older migration inside a test: 0194 (platform support access, #185) is the newest migration
- * (journal idx 157, after 0192_zalo_link_code_cleanup), so every older chain rolls it back first: ROLLBACK_0192
- * (tests/db/rollback-0192.ts) runs ROLLBACK_0194 first and REAPPLY_0192 re-applies it last.
+ * (journal idx 158, after 0193_zalo_linked_students), so every older chain rolls it back first: ROLLBACK_0193
+ * (tests/db/rollback-0193.ts) runs ROLLBACK_0194 first and REAPPLY_0193 re-applies it last.
  * Deferred constraint checks run first: the down script alters audit_log and notification.
  * Nothing to clear: the seed has no support account, request or entry. Tests that commit visits remove them.
  */

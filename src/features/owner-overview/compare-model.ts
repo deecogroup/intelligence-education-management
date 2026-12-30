@@ -29,7 +29,7 @@ export function buildComparison(input: {
   const teachingMonth = teaching.months.find((m) => m.month === teaching.month);
   const drills: CompareDrills = {};
   const rows: CompareRow[] = branches.map((b) => {
-    const f = { money: moneyMonth?.byBranch[b.id] ?? zeroMoney(), students: studentsMonth?.byBranch[b.id] ?? zeroFigures(), teaching: teachingMonth?.byBranch[b.id] ?? zeroTeaching(), overdueVnd: money.overdue.byBranch[b.id]?.total.amountVnd ?? 0 };
+    const f = { money: moneyMonth?.byBranch[b.id] ?? zeroMoney(), students: studentsMonth?.byBranch[b.id] ?? zeroFigures(), teaching: teachingMonth?.byBranch[b.id] ?? zeroTeaching(), overdueVnd: money.overdue.byBranch[b.id]?.total.amountVnd ?? 0, zalo: teaching.zalo?.byBranch[b.id] ?? null };
     const values = Object.fromEntries(figures.map((fig) => [fig.key, fig.value(f)]));
     drills[b.id] = Object.fromEntries(figures.map((fig) => [fig.key, fig.drill(money.month, b.id, values[fig.key], f)]));
     return { id: b.id, name: b.name, values };

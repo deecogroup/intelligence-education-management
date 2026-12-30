@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { COMPARE_FIGURES, DEFAULT_FIGURE, figureByKey, visibleFigures, type BranchFigures } from "./compare-figures";
+import { COMPARE_FIGURES, DEFAULT_FIGURE, figureByKey, figuresOn, visibleFigures, type BranchFigures } from "./compare-figures";
+import { figuresFor } from "./compare-group-figures";
+import { parseCompareParams } from "./compare-params";
 import { zeroMoney } from "./money-model";
 import { zeroFigures } from "./students-model";
 import { zeroTeaching } from "./teaching-model";
 
 const B = "b0000000-0000-4000-8000-00000000000b";
-const empty = (): BranchFigures => ({ money: zeroMoney(), students: zeroFigures(), teaching: zeroTeaching(), overdueVnd: 0 });
+const portalList = () => figureByKey("portalSignIns")!.drill("2026-11", B, 3);
+const empty = (): BranchFigures => ({ money: zeroMoney(), students: zeroFigures(), teaching: zeroTeaching(), overdueVnd: 0, zalo: null });
 
 describe("COMPARE_FIGURES", () => {
   it("has unique keys, a direction and a label for every figure, and the default exists", () => {
@@ -64,7 +67,7 @@ describe("COMPARE_FIGURES", () => {
   it("has the ten teaching and parents figures of #158 with their direction and unit (defaults row 399)", () => {
     const sections = (s: string) => COMPARE_FIGURES.filter((f) => f.section === s).map((f) => f.key);
     expect(sections("teaching")).toEqual(["fillRate", "roomUsage", "attendanceRate", "cancelled", "substituted", "sameDayReports", "makeupOutstanding", "makeupExpired"]);
-    expect(sections("parents")).toEqual(["portalSignIns", "consentRate"]);
+    expect(sections("parents")).toEqual(["portalSignIns", "consentRate", "zaloLinked"]);
     expect(COMPARE_FIGURES.filter((f) => f.section === "teaching" || f.section === "parents").every((f) => f.unit === "count" || f.unit === "percent")).toBe(true);
     expect(figureByKey("roomUsage")!.better).toBe("higher");
   });
@@ -91,12 +94,34 @@ describe("COMPARE_FIGURES", () => {
     expect(figureByKey("makeupExpired")!.drill("2026-11", B, 1)).toContain("status=expired");
     expect(figureByKey("roomUsage")!.drill("2026-11", B, 10)).toContain("kind=rooms");
     expect(figureByKey("consentRate")!.drill("2026-11", B, 60)).toContain("/staff/reports/students/list?kind=active&month=2026-11&consent=missing");
-    expect(figureByKey("portalSignIns")!.drill("2026-11", B, 5)).toBeNull();
+    expect(figureByKey("portalSignIns")!.drill("2026-11", B, 5)).toBe(`/staff/overview/teaching/list?kind=signins&month=2026-11&branch=${B}`);
     expect(figureByKey("fillRate")!.drill("2026-11", B, null)).toBeNull();
   });
 
   it("visibleFigures filters by resource", () => {
-    expect(visibleFigures(() => true)).toHaveLength(COMPARE_FIGURES.length);
-    expect(visibleFigures(() => false)).toHaveLength(0);
+    expect(visibleFigures(() => true, { zaloLinking: true })).toHaveLength(COMPARE_FIGURES.length);
+    expect(visibleFigures(() => false, { zaloLinking: true })).toHaveLength(0);
+  });
+});
+
+describe("families linked to Zalo in the comparison (#514)", () => {
+  it("does not exist while FEATURE_ZALO_LINKING is off, and is a parents percentage without a list when on", () => {
+    expect(figuresOn({ zaloLinking: false }).map((f) => f.key)).not.toContain("zaloLinked");
+    expect(visibleFigures(() => true, { zaloLinking: false })).toHaveLength(COMPARE_FIGURES.length - 1);
+    expect(figuresOn({ zaloLinking: true })).toContain(figureByKey("zaloLinked"));
+    const f = figureByKey("zaloLinked")!;
+    expect(f).toMatchObject({ section: "parents", unit: "percent", better: "higher", resource: "finance_reports" });
+    expect(f.value({ ...empty(), zalo: { active: 520, zaloLinked: 412 } })).toBe(79.2);
+    expect(f.value({ ...empty(), zalo: { active: 0, zaloLinked: 0 } })).toBeNull();
+    expect(f.value(empty())).toBeNull();
+    expect(f.drill("2026-11", B, 79.2)).toBeNull();
+  });
+
+  it("is a view option, sort and figure of the URL only while the flag is on", () => {
+    const raw = { figure: "zaloLinked", sort: "zaloLinked" };
+    expect(parseCompareParams(raw, "2026-12", "branch", { zaloLinking: true })).toMatchObject({ figure: "zaloLinked", sort: "zaloLinked", dir: "desc", sorted: true });
+    for (const off of [parseCompareParams(raw, "2026-12", "branch", { zaloLinking: false }), parseCompareParams(raw, "2026-12")]) expect(off).toMatchObject({ figure: DEFAULT_FIGURE, sort: DEFAULT_FIGURE, sorted: false });
+    expect(figuresFor("course", { zaloLinking: true }).map((x) => x.key)).not.toContain("zaloLinked");
+    expect(portalList()).toContain("kind=signins&month=2026-11");
   });
 });

@@ -8,22 +8,25 @@ import { eq } from "drizzle-orm";
 import { branch, withTenant } from "@/db";
 import { CARE_LIST_PAGE_MAX, listMakeupCreditItems, recordMakeupCreditListView } from "@/features/attendance/care-months";
 import { listRoomUsage, listTeachingSessions } from "@/features/classes/teaching-months";
+import { listPortalSignIns, recordPortalSignInListView } from "@/features/portal-home/sign-in-months";
+import { teachingListQuery } from "@/features/owner-overview/teaching-chart";
 import { monthOf } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
-import { overviewQuery, parseTeachingListParams, TEACHING_PAGE } from "@/features/owner-overview/params";
+import { overviewQuery, parseTeachingListParams, TEACHING_LIST_PAGE, TEACHING_PAGE } from "@/features/owner-overview/params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
 import { checkPageAccess, getBranchScope } from "@/lib/permissions";
 import { getTenantSetting } from "@/lib/settings/read";
-import { CreditList, RoomList, SessionList } from "./teaching-list";
+import { CreditList, ListPager, RoomList, SessionList, SignInList } from "./teaching-list";
 
 // Owner > Business performance > Teaching and parents > list (issue #158): the rows behind one figure (sessions, cancelled or
 // substituted sessions, room usage, make-up credits) for the same month and branch as the tile or bar that opened it. Same roles as the
 // overview (`finance_reports`): sales, HR and teachers are refused (403, audited) before anything is read. The session and room lists name
 // no student and are not audited; the make-up credit list names students (minors), so every load writes one `student.list_viewed`
-// entry (rows, searched: false, list: "makeup_credits"). At most 200 rows.
+// entry (rows, searched: false, list: "makeup_credits"). At most 200 rows. The list behind the portal sign-ins (#514) names parents
+// and students: one row per login, 50 a page, one `student.list_viewed` entry (list: "portal_sign_ins") per load; never a phone.
 export default function TeachingListPage({ searchParams }: PageProps<"/staff/overview/teaching/list">) {
   return (
     <Suspense>
@@ -78,7 +81,21 @@ async function TeachingListContent({ searchParams }: Pick<PageProps<"/staff/over
   let count: string;
   let truncated = false;
   let note: string | null = null;
-  if (kind === "rooms") {
+  let pager: ReactNode = null;
+  if (kind === "signins") {
+    // A writable transaction: the audit entry is written with the read.
+    const r = await withTenant(session.ctx, async (tx) => {
+      const out = await listPortalSignIns(tx, session.ctx, { ...q, page: params.page });
+      await recordPortalSignInListView(tx, session.ctx, branchIds, out.items.length, audit);
+      return out;
+    });
+    count = tl("countAccounts", { count: r.total });
+    note = tl("signInsNote");
+    body = r.items.length === 0 ? <EmptyState title={tl("none")} /> : <SignInList items={r.items} showBranch={showBranch} timeZone={zone} />;
+    const href = (page: number) => `${TEACHING_LIST_PAGE}${teachingListQuery({ kind: "signins", month: params.month, branchId: params.branchId, page })}`;
+    const pages = Math.ceil(r.total / r.pageSize);
+    if (pages > 1) pager = <ListPager page={r.page} pages={pages} previous={r.page > 1 ? href(r.page - 1) : null} next={r.page < pages ? href(r.page + 1) : null} />;
+  } else if (kind === "rooms") {
     const rows = await withTenant(session.ctx, async (tx) => listRoomUsage(tx, session.ctx, { ...q, openHoursPerWeek: await getTenantSetting(tx, "schedule.room_open_hours_per_week") }));
     count = tl("countRooms", { count: rows.items.length });
     note = tl("roomsNote");
@@ -109,6 +126,7 @@ async function TeachingListContent({ searchParams }: Pick<PageProps<"/staff/over
         {[tl("scope", mText), branchName ? tl("scopeBranch", { branch: branchName }) : null, count].filter(Boolean).join(" · ")}
       </p>
       {body}
+      {pager}
       {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
       {truncated ? <p className="text-sm text-muted-foreground">{tl("truncated", { count: CARE_LIST_PAGE_MAX })}</p> : null}
     </div>

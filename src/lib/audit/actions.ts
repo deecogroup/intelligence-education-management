@@ -1480,6 +1480,11 @@ export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
  * overview's portal sign-ins figure (#158) counts them per month; the partial index
  * `audit_log_tenant_portal_sign_in_idx` (migration 0156) is defined on exactly this list, so a
  * query must name the same values for the index to apply.
+ *
+ * Retention: any job that deletes audit entries keeps these two actions for at least 24 calendar months, the
+ * running one included. The overview offers the last 12 months and shows each with the 12 months before it, and
+ * the sign-in list (#514) opens for any of them. Deleted entries would read as "nobody signed in". Keeping them
+ * for less time means moving the figure to its own table first.
  */
 export const PORTAL_SIGN_IN_AUDIT_ACTIONS = ["portal.sign_in", "portal.link_sign_in"] as const satisfies readonly AuditAction[];
 

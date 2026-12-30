@@ -5,8 +5,9 @@ import { authorize } from "@/lib/permissions/map";
 import { getCareMonths } from "@/features/attendance/care-months";
 import { getTeachingMonths } from "@/features/classes/teaching-months";
 import { getPortalSignInMonths } from "@/features/portal-home/sign-in-months";
-import { getConsentCoverageMonths } from "@/features/student-reports/service";
+import { getConsentCoverageMonths, getZaloLinkCoverage } from "@/features/student-reports/service";
 import { getTenantSetting } from "@/lib/settings/read";
+import { zaloFigureEnabled } from "./flag";
 import { overviewMonths } from "./params";
 import type { ParentFlows, TeachingFlows } from "./teaching-model";
 
@@ -34,11 +35,11 @@ export async function getOverviewTeaching(tx: Tx, ctx: StaffContext, q: Q, now: 
   return { teaching, care, roomOpenHoursPerWeek };
 }
 
-/** Portal sign-ins and consent coverage for month-12..month. */
+/** Portal sign-ins and consent coverage for month-12..month, and families linked to Zalo as of now (null while the flag is off). */
 export async function getOverviewParents(tx: Tx, ctx: StaffContext, q: Q): Promise<ParentFlows> {
   authorizeOverview(ctx, q.branchIds);
   const months = overviewMonths(q.month);
   const range = { branchIds: q.branchIds, from: months[0], to: q.month };
-  const [portal, consent] = await Promise.all([getPortalSignInMonths(tx, ctx, range), getConsentCoverageMonths(tx, ctx, range)]);
-  return { portal, consent };
+  const [portal, consent, zalo] = await Promise.all([getPortalSignInMonths(tx, ctx, range), getConsentCoverageMonths(tx, ctx, range), zaloFigureEnabled() ? getZaloLinkCoverage(tx, ctx, q) : null]);
+  return { portal, consent, zalo };
 }

@@ -22,7 +22,7 @@ import {
   type TeachingCard,
   type TeachingView,
 } from "@/features/owner-overview/teaching-chart";
-import { attendanceRate, avgStudentsPerSession, consentRate, fillRate, isEmptyTeaching, roomUsage, sameDayReportRate, type OwnerTeachingOverview, type TeachingFigures, type TeachingMonth } from "@/features/owner-overview/teaching-model";
+import { attendanceRate, avgStudentsPerSession, consentRate, fillRate, isEmptyTeaching, roomUsage, sameDayReportRate, zaloLinkRate, type OwnerTeachingOverview, type TeachingFigures, type TeachingMonth } from "@/features/owner-overview/teaching-model";
 import { TEACHING_SERIES, TEACHING_TREND_SERIES, type TeachingSeries, type TeachingTrend } from "@/features/owner-overview/teaching-series";
 
 // Owner > Business performance > Teaching and parents (issue #158) in the report dashboard pattern (docs/design/report-dashboards.md):
@@ -31,7 +31,9 @@ import { TEACHING_SERIES, TEACHING_TREND_SERIES, type TeachingSeries, type Teach
 // row); two monthly trends as grouped bars (cancelled and substituted sessions, make-up credits outstanding and expired); a branch
 // comparison of the rates when the request covers more than one branch; the exact figures folded away as the text alternative.
 // The chosen month is provisional when it is the current one: a word and a dashed outline, never colour alone. Every tile, bar and
-// row is a real link to the list behind it, except portal sign-ins (no such list: plain text). Synchronous server components.
+// row is a real link to the list behind it; portal sign-ins open the list of logins (#514). Families linked to Zalo (#514, only
+// with FEATURE_ZALO_LINKING: `overview.zalo`) is one tile and one bar block as of today: no change chip, sparkline, list or monthly
+// column, because no earlier month can be worked out. Synchronous server components.
 type T = (key: string, values?: Record<string, string | number>) => string;
 const int = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 const one = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -158,48 +160,93 @@ function TeachingCharts({ overview, view }: Props) {
   // ---- progress bars: one row per branch plus the combined row -------------------------------
   const rowScopes: { id: string | null; name: string }[] =
     scope !== null ? [{ id: scope, name: names.get(scope) ?? "" }] : overview.branches.length > 1 ? [{ id: null, name: t("panels.rates.all") }, ...overview.branches.map((b) => ({ id: b.id as string | null, name: b.name }))] : [{ id: null, name: overview.branches[0]?.name ?? t("panels.rates.all") }];
-  const ratePanel = (r: RateDef) => {
-    const items = rowScopes.map((sc) => {
-      const f = teachingFiguresOf(overview, month, sc.id);
-      const value = f ? r.rate(f) : null;
-      const [part, whole] = f ? r.counts(f) : [0, 0];
-      const title = t(`panels.rates.${r.key}.title`);
-      const label = value === null ? t("panels.rates.labelNone", { scope: sc.name, name: title }) : t(r.hours ? "panels.rates.labelHours" : "panels.rates.label", { scope: sc.name, name: title, part, whole, percent: one.format(value) });
-      const href = teachingDrillHref(r.series.drill, value, month, sc.id);
+  type RateRow = { value: number | null; part: number; whole: number; href: string | null };
+  const rateItems = (key: RateKey | "zaloLinked", row: (scopeId: string | null) => RateRow, marked: boolean, hoursUnit = false) =>
+    rowScopes.map((sc) => {
+      const { value, part, whole, href } = row(sc.id);
+      const title = t(`panels.rates.${key}.title`);
+      const label = value === null ? t("panels.rates.labelNone", { scope: sc.name, name: title }) : t(hoursUnit ? "panels.rates.labelHours" : "panels.rates.label", { scope: sc.name, name: title, part, whole, percent: one.format(value) });
       const body = (
         <>
           <span className="flex flex-wrap items-baseline justify-between gap-x-3">
             <strong className="text-sm">{sc.name}</strong>
-            <span className="text-sm tabular-nums" data-testid={`teaching-bar-${r.key}-${sc.id ?? "all"}-value`}>
-              {value === null ? t("panels.rates.none") : t(r.hours ? "panels.rates.valueHours" : "panels.rates.value", { part, whole, percent: one.format(value) })}
+            <span className="text-sm tabular-nums" data-testid={`teaching-bar-${key}-${sc.id ?? "all"}-value`}>
+              {value === null ? t("panels.rates.none") : t(hoursUnit ? "panels.rates.valueHours" : "panels.rates.value", { part, whole, percent: one.format(value) })}
             </span>
           </span>
-          {value === null ? null : <ProgressBar percent={value} label={label} provisional={provisional} size="md" testId={`teaching-bar-${r.key}-${sc.id ?? "all"}`} />}
+          {value === null ? null : <ProgressBar percent={value} label={label} provisional={marked} size="md" testId={`teaching-bar-${key}-${sc.id ?? "all"}`} />}
         </>
       );
       const cls = "flex min-h-touch flex-col gap-1 rounded-md px-1 py-1";
       return (
         <li key={sc.id ?? "all"}>
           {href ? (
-            <Link href={href} aria-label={t("panels.rates.labelOpen", { label })} className={`${cls} hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none`} data-testid={`teaching-row-${r.key}-${sc.id ?? "all"}`}>
+            <Link href={href} aria-label={t("panels.rates.labelOpen", { label })} className={`${cls} hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none`} data-testid={`teaching-row-${key}-${sc.id ?? "all"}`}>
               {body}
             </Link>
           ) : (
-            <div className={cls} data-testid={`teaching-row-${r.key}-${sc.id ?? "all"}`}>
+            <div className={cls} data-testid={`teaching-row-${key}-${sc.id ?? "all"}`}>
               {body}
             </div>
           )}
         </li>
       );
     });
-    return (
-      <DashboardPanel key={r.key} testId={`teaching-rate-${r.key}`} title={t(`panels.rates.${r.key}.title`)} subtitle={t(`panels.rates.${r.key}.subtitle`, m1)} helpLabel={t("helpLabel")} help={t(`panels.rates.${r.key}.help`)} actions={provisionalChip}>
-        <ul className="flex flex-col gap-3" data-testid={`teaching-chart-${r.key}`}>
-          {items}
-        </ul>
-      </DashboardPanel>
+  const panel = (key: RateKey | "zaloLinked", items: ReactNode, actions?: ReactNode) => (
+    <DashboardPanel key={key} testId={`teaching-rate-${key}`} title={t(`panels.rates.${key}.title`)} subtitle={t(`panels.rates.${key}.subtitle`, m1)} helpLabel={t("helpLabel")} help={t(`panels.rates.${key}.help`)} actions={actions}>
+      <ul className="flex flex-col gap-3" data-testid={`teaching-chart-${key}`}>
+        {items}
+      </ul>
+    </DashboardPanel>
+  );
+  const ratePanel = (r: RateDef) =>
+    panel(
+      r.key,
+      rateItems(
+        r.key,
+        (id) => {
+          const f = teachingFiguresOf(overview, month, id);
+          const value = f ? r.rate(f) : null;
+          const [part, whole] = f ? r.counts(f) : [0, 0];
+          return { value, part, whole, href: teachingDrillHref(r.series.drill, value, month, id) };
+        },
+        provisional,
+        r.hours,
+      ),
+      provisionalChip,
     );
-  };
+
+  // ---- families linked to Zalo (as of today; no list, never provisional) ---------------------
+  const zalo = overview.zalo;
+  const zaloOf = (id: string | null) => (zalo ? (id === null || overview.branches.length === 1 ? zalo.total : zalo.byBranch[id]) : undefined) ?? null;
+  const zaloPanel = zalo
+    ? panel(
+        "zaloLinked",
+        rateItems(
+          "zaloLinked",
+          (id) => {
+            const f = zaloOf(id);
+            return { value: zaloLinkRate(f), part: f?.zaloLinked ?? 0, whole: f?.active ?? 0, href: null };
+          },
+          false,
+        ),
+      )
+    : null;
+  const zaloHere = zaloOf(scope);
+  const zaloTile = zaloHere ? (
+    <KpiTile
+      testId="teaching-kpi-zaloLinked"
+      label={t("kpi.zaloLinked")}
+      value={valueText("percent", zaloLinkRate(zaloHere))}
+      valueFull={t("kpi.tileName", { label: t("kpi.zaloLinked"), value: valueText("percent", zaloLinkRate(zaloHere)) })}
+      note={
+        <span className="flex flex-col gap-0.5">
+          <span data-testid="teaching-kpi-zaloLinked-asof">{t("tiles.asOfToday")}</span>
+          <span data-testid="teaching-kpi-zaloLinked-sub">{t("tiles.zaloSub", { linked: zaloHere.zaloLinked, active: zaloHere.active })}</span>
+        </span>
+      }
+    />
+  ) : null;
 
   // ---- monthly trends (grouped bars, two series each) ----------------------------------------
   const trendFrom = overview.months[1].month;
@@ -257,7 +304,7 @@ function TeachingCharts({ overview, view }: Props) {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="teaching-cards">
           {teachingCardList.map((c) => tile(c))}
         </div>
-        <HelpCard label={t("help.title")} items={(tr.raw("help.tiles") as { term: string; text: string }[]).map((i) => [i.term, i.text])} testId="teaching-help" />
+        <HelpCard label={t("help.title")} items={[...(tr.raw("help.tiles") as { term: string; text: string }[]), ...(zalo ? [tr.raw("help.zalo") as { term: string; text: string }] : [])].map((i) => [i.term, i.text])} testId="teaching-help" />
         <PanelGrid>{RATES.filter((r) => r.section === "teaching").map(ratePanel)}</PanelGrid>
         <PanelGrid>
           {trendPanel("sessions")}
@@ -278,8 +325,12 @@ function TeachingCharts({ overview, view }: Props) {
           {parentsCardList.map((c) =>
             tile(c, c.series.key === "portalSignIns" ? (here ? t("tiles.portalSub", { signIns: here.portalSignIns }) : null) : here ? t("tiles.consentSub", { recorded: here.consentRecorded, active: here.active }) : null),
           )}
+          {zaloTile}
         </div>
-        <PanelGrid>{RATES.filter((r) => r.section === "parents").map(ratePanel)}</PanelGrid>
+        <PanelGrid>
+          {RATES.filter((r) => r.section === "parents").map(ratePanel)}
+          {zaloPanel}
+        </PanelGrid>
       </section>
 
       <details id="teaching-data" className="group rounded-xl border bg-card p-3 shadow-sm lg:p-5" data-testid="teaching-data">

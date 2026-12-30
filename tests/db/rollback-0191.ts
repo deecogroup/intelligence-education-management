@@ -2,7 +2,7 @@
  * Rolling back an older migration inside a test: 0191 (absence review queue, #134) is journal idx 155,
  * after 0190_correction_day_counts. 0192 (#137; tests/db/rollback-0192.ts) is newer: ROLLBACK_0191 runs ROLLBACK_0192
  * first and REAPPLY_0191 re-applies it last. ROLLBACK_0190 (tests/db/rollback-0190.ts) runs ROLLBACK_0191 first.
- * Deferred constraint checks run first (in ROLLBACK_0192): the down script alters audit_log, inbound_message and absence_conversation.
+ * Deferred constraint checks run first (in ROLLBACK_0194): the down script alters audit_log, inbound_message and absence_conversation.
  * Nothing to clear: the seed writes no staff note.
  */
 import { readFileSync } from "node:fs";
