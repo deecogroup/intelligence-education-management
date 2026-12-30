@@ -17,6 +17,8 @@ import { IMPORT_NAV_SEGMENTS, importNavPlacement } from "@/features/import/link"
 import { importLinkKindsFor } from "@/features/import/runtime";
 import { requireStaff } from "@/lib/auth";
 import { NAV } from "@/components/shells/nav-config";
+import { permissionHiddenSegments } from "@/components/shells/staff-nav-visibility";
+import type { PermissionResource } from "@/lib/permissions/map";
 import { can, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { ClientMessages } from "@/i18n/client-messages";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
@@ -46,9 +48,9 @@ async function ThemedShell({ children }: { children: ReactNode }) {
       // Keyed by the choice, so both copies (sidebar, phone menu) reset after a refresh.
       <BranchSwitcher key={scope.selected} branches={branches} value={scope.selected} />
     ) : null;
-  // Items that need a permission (the tuition ledger) are left out for roles without it. A
+  // Items whose page the role is refused are left out (issue #658): the item's `requires`, else the section's permission. A
   // convenience only: the page and the API check the permission again.
-  const hiddenSegments = NAV.staff.filter((i) => i.requires && !can(session, i.requires.action, i.requires.resource)).map((i) => i.segment);
+  const hiddenSegments = permissionHiddenSegments(NAV.staff, (action, resource) => can(session, action, resource as PermissionResource));
   // Payroll (issue #142): a teacher's `own` pay scope has no staff screen (their view is #143's), so the entry is hidden.
   if (session.role === "teacher" && !hiddenSegments.includes("payroll")) hiddenSegments.push("payroll");
   // Leave inbox and cover list (issue #105): behind FEATURE_LEAVE_REQUESTS; a teacher's view is My leave.

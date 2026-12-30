@@ -464,7 +464,9 @@ test("one refused visit writes exactly one permission.denied entry, by document 
     await settled(page);
     expect(newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua))).toEqual([]);
 
-    await page.getByRole("navigation").getByRole("link", { name: "Học viên", exact: true }).first().click();
+    // The menu no longer offers a page the teacher is refused (#658), so the client-side navigation goes through the Next router.
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Học viên", exact: true })).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as { next: { router: { push: (href: string) => void } } }).next.router.push("/staff/students"));
     await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff/students"));
     await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
     const afterClick = newEntries(before, await deniedEntriesTagged(SEED.A, ctx.userId, ua));
