@@ -6,7 +6,7 @@ import {
   lessonSummaryDemoPages,
 } from "./demo-lesson-summary.mts";
 
-const NO_BUTTON = ["off", "parent-ai", "parent-manual", "parent-wording", "scroll-draft"];
+const NO_BUTTON = ["off", "parent-ai", "parent-manual", "parent-wording", "scroll-draft", "save-confirm"];
 
 describe("design pages of the AI lesson summary (#138)", () => {
   it("lists every page as design-only", () => {
@@ -38,5 +38,7 @@ describe("design pages of the AI lesson summary (#138)", () => {
     expect(html("parent-manual")).not.toContain("ai-label");
     expect(html("parent-manual")).not.toContain("hỗ trợ của AI");
     expect(html("replace-confirm")).toContain("Thay bản nháp hiện tại?");
+    expect(html("save-confirm")).toContain("Còn một bản tóm tắt chưa dùng");
+    expect(html("save-confirm")).toContain("Quay lại xem bản tóm tắt");
   });
 });

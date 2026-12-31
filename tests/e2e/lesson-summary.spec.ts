@@ -21,7 +21,7 @@ import { randomTestIp, signIn } from "./sign-in";
 
 // "Viết tóm tắt" on the teacher's lesson report (issue #138, ADR 0031 sections 4, 5 and 7), with the fake AI. Needs
 // FEATURE_LESSON_SUMMARY=on, which the default e2e server keeps off (the isolation spec relies on 404 with it off), so
-// this spec runs only with E2E_LESSON_SUMMARY=on (playwright.config.ts; its own step in CI). At 375 and 1280 px:
+// this spec runs only with E2E_LESSON_SUMMARY=on (playwright.config.ts; its own step in CI). A local server already running without the flag is reused (reuseExistingServer), so stop it and let Playwright start a fresh one with E2E_LESSON_SUMMARY=on. At 375 and 1280 px:
 // write, edit, accept, save; discard; error under the button and the report still saved; names removed notice; no
 // topic. The setting `lesson_summary.ai_enabled` is switched on for the seed center (it only matters with the flag on).
 test.skip(process.env.E2E_LESSON_SUMMARY !== "on", "needs FEATURE_LESSON_SUMMARY=on (E2E_LESSON_SUMMARY=on)");
@@ -33,13 +33,13 @@ const [starters] = SEED.A.records.courses;
 const NOTE = "Cả lớp học tốt phần từ vựng (mẫu)";
 const isDesktop = (info: TestInfo) => info.project.name === "desktop";
 
-async function shot(page: Page, info: TestInfo, name: string) {
+async function shot(page: Page, info: TestInfo, name: string, fullPage = true) {
   const dir = process.env.SHOTS_DIR;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   // Let the page paint after navigation: a shot taken at once can come out blank.
   await page.waitForTimeout(500);
-  await page.screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`, fullPage: true });
+  await page.screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`, fullPage });
 }
 
 const fixtures: RosterFixture[] = [];
@@ -166,6 +166,137 @@ test("without a topic nothing is sent", async ({ page, baseURL }) => {
   await page.getByRole("button", { name: "Viết tóm tắt" }).click();
   await expect(page.getByTestId("lesson-summary-error")).toHaveText("Vui lòng nhập chủ đề bài học trước khi viết tóm tắt.");
   expect(calls).toBe(0);
+});
+
+// #699 items 1 to 4: the phone fixes. Keep the old draft until a new one arrives, ask before replacing an edited one,
+// ask before saving with a draft open, bring the draft or the error into view above the save bar, focus the note.
+const inView = (page: Page, testId: string) =>
+  page.evaluate((id) => {
+    const el = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+    const bar = document.querySelector('[data-testid="lesson-report-save-bar"]')!.getBoundingClientRect();
+    // Fully inside the window and not under the save bar (which is sticky on the phone, static on the desktop).
+    return el.top >= 0 && el.bottom <= window.innerHeight && (el.bottom <= bar.top || bar.top >= window.innerHeight || bar.top >= el.bottom);
+  }, testId);
+
+test("a new draft and an error are scrolled into view above the save bar", async ({ page, baseURL }, info) => {
+  await openReport(page, baseURL, "S");
+  await page.getByRole("button", { name: "Viết tóm tắt" }).click();
+  await expect(page.getByTestId("lesson-summary-draft")).toBeVisible();
+  await expect.poll(() => inView(page, "lesson-summary-draft-actions")).toBe(true);
+  await shot(page, info, "scroll-draft", false);
+  await page.getByRole("button", { name: "Bỏ bản này" }).click();
+  await page.route("**/api/lesson-reports/*/summary", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "lesson_summary.unavailable" } }) }),
+  );
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole("button", { name: "Viết tóm tắt" }).click();
+  await expect(page.getByTestId("lesson-summary-error")).toBeVisible();
+  await expect.poll(() => inView(page, "lesson-summary-error")).toBe(true);
+  await shot(page, info, "scroll-error", false);
+});
+
+test("focus goes to the note after Dùng bản này and Bỏ bản này", async ({ page, baseURL }, info) => {
+  await openReport(page, baseURL, "F");
+  for (const button of ["Dùng bản này", "Bỏ bản này"]) {
+    await page.getByRole("button", { name: "Viết tóm tắt" }).click();
+    await page.getByRole("button", { name: button }).click();
+    await expect(page.getByTestId("lesson-summary-draft")).toHaveCount(0);
+    await expect(note(page)).toBeFocused();
+    // A visible ring: the textarea's focus style sets a ring (box-shadow) and a border colour.
+    expect(await note(page).evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
+    if (button === "Dùng bản này") await shot(page, info, "focus-after");
+  }
+});
+
+test("Viết tóm tắt with a draft open: untouched is replaced silently, edited asks first, a failure keeps it", async ({ page, baseURL }, info) => {
+  await openReport(page, baseURL, "R");
+  const text = page.getByTestId("lesson-summary-text");
+  const sheet = page.getByTestId("lesson-summary-replace-confirm");
+  let calls = 0;
+  await page.route("**/api/lesson-reports/*/summary", (route) => {
+    calls++;
+    return route.continue();
+  });
+  await page.getByTestId("lesson-summary-write").click();
+  await expect(text).toBeVisible();
+  // Untouched: the new call replaces it without a question.
+  await page.getByTestId("lesson-summary-write").click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(() => calls).toBe(2);
+  await expect(text).toBeVisible();
+  await expect(page.getByTestId("lesson-summary-write")).toBeEnabled();
+
+  // Edited: the sheet asks; "Giữ bản hiện tại" keeps the edit and does not call.
+  await text.fill("Bản đã sửa (mẫu).");
+  await page.getByTestId("lesson-summary-write").click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "Thay bản nháp hiện tại?" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Giữ bản hiện tại" })).toBeFocused();
+  await shot(page, info, "replace-confirm");
+  await sheet.getByRole("button", { name: "Giữ bản hiện tại" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue("Bản đã sửa (mẫu).");
+  expect(calls).toBe(2);
+
+  // Edited and the call fails: the old draft stays with the edit, and the error shows.
+  await page.unroute("**/api/lesson-reports/*/summary");
+  await page.route("**/api/lesson-reports/*/summary", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "lesson_summary.unavailable" } }) }),
+  );
+  await page.getByTestId("lesson-summary-write").click();
+  await sheet.getByRole("button", { name: "Thay bằng bản mới" }).click();
+  await expect(page.getByTestId("lesson-summary-error")).toBeVisible();
+  await expect(text).toHaveValue("Bản đã sửa (mẫu).");
+
+  // Edited and the call works: the new draft replaces it.
+  await page.unroute("**/api/lesson-reports/*/summary");
+  await page.getByTestId("lesson-summary-write").click();
+  await sheet.getByRole("button", { name: "Thay bằng bản mới" }).click();
+  await expect(text).toHaveValue(/Đồ ăn và thức uống \(mẫu\)/);
+  await expect(page.getByTestId("lesson-summary-error")).toHaveCount(0);
+});
+
+test("saving with a draft open asks first: go back keeps everything, save without drops the draft only", async ({ page, baseURL }, info) => {
+  const sessionId = await openReport(page, baseURL, "V");
+  await page.getByTestId("lesson-summary-write").click();
+  await expect(page.getByTestId("lesson-summary-draft")).toBeVisible();
+  await page.getByTestId("lesson-report-save").click();
+  const confirm = page.getByTestId("lesson-summary-save-confirm");
+  await expect(confirm.getByRole("heading", { name: "Còn một bản tóm tắt chưa dùng" })).toBeVisible();
+  await expect(confirm.getByRole("button", { name: "Quay lại xem bản tóm tắt" })).toBeFocused();
+  await shot(page, info, "save-confirm");
+  await confirm.getByRole("button", { name: "Quay lại xem bản tóm tắt" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByTestId("lesson-summary-draft")).toBeVisible();
+  await expect(page.getByTestId("lesson-summary-text")).toBeFocused();
+  expect(await lessonReportOf(SEED.A, sessionId)).toBeNull();
+
+  await page.getByTestId("lesson-report-save").click();
+  await confirm.getByRole("button", { name: "Lưu không kèm bản tóm tắt" }).click();
+  await expect(page.getByText("Đã lưu báo cáo buổi học.")).toBeVisible();
+  await expect.poll(async () => (await lessonReportOf(SEED.A, sessionId))?.teacher_note).toBe(NOTE);
+});
+
+test("an edit typed while a new draft is being written is not lost: the draft box is read-only then", async ({ page, baseURL }) => {
+  await openReport(page, baseURL, "L");
+  const text = page.getByTestId("lesson-summary-text");
+  await page.getByTestId("lesson-summary-write").click();
+  await expect(text).toBeVisible();
+  await expect(page.getByTestId("lesson-summary-write")).toBeEnabled();
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/lesson-reports/*/summary", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByTestId("lesson-summary-write").click();
+  await expect(page.getByTestId("lesson-summary-writing")).toBeVisible();
+  await expect(text).toHaveAttribute("readonly", "");
+  await expect(text).toBeEnabled();
+  release();
+  await expect(page.getByTestId("lesson-summary-writing")).toHaveCount(0);
+  await expect(text).not.toHaveAttribute("readonly", "");
 });
 
 // #699 item 5 (ADR 0031 section 9): the parent is told when a draft was accepted. One session of a portal family,

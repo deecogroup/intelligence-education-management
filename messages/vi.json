@@ -3499,7 +3499,16 @@
       "accept": "Dùng bản này",
       "discard": "Bỏ bản này",
       "namesRemoved": "Tên học viên trong nội dung đã được thay bằng \"học viên\". Vui lòng đọc lại bản tóm tắt.",
-      "topicRequired": "Vui lòng nhập chủ đề bài học trước khi viết tóm tắt."
+      "topicRequired": "Vui lòng nhập chủ đề bài học trước khi viết tóm tắt.",
+      "replaceTitle": "Thay bản nháp hiện tại?",
+      "replaceBody": "Bản nháp bạn đã sửa sẽ mất khi viết bản mới. Bạn có thể giữ bản hiện tại.",
+      "replaceConfirm": "Thay bằng bản mới",
+      "replaceKeep": "Giữ bản hiện tại",
+      "saveTitle": "Còn một bản tóm tắt chưa dùng",
+      "saveBody": "Bản tóm tắt gợi ý chưa bấm “Dùng bản này” sẽ không được lưu cùng báo cáo. Bạn muốn lưu báo cáo không kèm bản này, hay quay lại xem?",
+      "saveWithout": "Lưu không kèm bản tóm tắt",
+      "saveBack": "Quay lại xem bản tóm tắt",
+      "offOnSave": "Trung tâm đã tắt tính năng viết tóm tắt nên chưa lưu được nhận xét này. Vui lòng xóa nhận xét ở ô trên, tự gõ lại rồi lưu."
     },
     "save": "Lưu báo cáo",
     "saving": "Đang lưu…",
