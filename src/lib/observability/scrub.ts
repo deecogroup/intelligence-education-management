@@ -52,9 +52,10 @@ const FRAME = /^\s+at\s+\S.*(?::\d+:\d+\)?|\(<anonymous>\)|\(native\)|\(index \d
 
 /**
  * Stack frames only (`    at fn (file:line:col)`): the first lines repeat the message and are dropped. The stack
- * is scrubbed as a whole first (multi-line quoted values and `(col)=(value)` pairs included), and a line is kept only
- * when it has the shape of a frame, so a continuation line of a multi-line message ("   at ..." inside a database
- * error) does not get through as a frame.
+ * is scrubbed as a whole first (multi-line QUOTED values only), and a line is kept only when it has the shape of a
+ * frame, so a continuation line of a multi-line message ("   at ..." inside a database error) mostly does not get
+ * through as a frame. Not covered: an unquoted multi-line value, such as `Key (note)=(x\n  at a b 10:12:30)`, whose
+ * continuation line happens to end in `:line:col`. Callers should cut the message off the stack before filtering.
  */
 export function scrubStack(stack: string | undefined, maxFrames = 12): string[] {
   if (!stack) return [];

@@ -85,7 +85,7 @@ async function enrol(tx: Tx, studentId: string, branchId: string, salesperson: s
 }
 async function pay(tx: Tx, enrolmentId: string): Promise<void> {
   await tx.execute(sql`select * from app_record_payment(${enrolmentId}::uuid, 1000000::bigint, 'cash',
-    ${new Date(Date.now() - 60_000).toISOString()}::timestamptz, null::text, true, ${randomUUID()}::uuid)`);
+    now(), null::text, true, ${randomUUID()}::uuid)`);
 }
 /** As the owner: the lead at branch 2 without its seed referral. */
 const clearLead = (tx: Tx) => tx.execute(sql`delete from referral where student_id = ${LEAD2.studentId}`);

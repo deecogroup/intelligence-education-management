@@ -332,7 +332,7 @@ describe("the measures equal the overview's own figures", () => {
         await pay(e1, 3_100_000, `${lastMonth}-10T05:00:00Z`);
         await pay(e1, 1_250_000, `${lastMonth}-20T05:00:00Z`);
         const e2 = await enrol();
-        await pay(e2, 2_222_000, new Date(Date.now() - 60_000).toISOString());
+        await pay(e2, 2_222_000, new Date(Date.now()).toISOString());
         await as(tx, system());
         await tx.execute(sql`select * from app_commission_accrue_pending(200::integer)`);
         await as(tx, OWNER);

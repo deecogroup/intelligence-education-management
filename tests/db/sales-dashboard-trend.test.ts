@@ -119,7 +119,7 @@ async function pay(tx: Tx, enrolmentId: string, amount: number, paidAt?: string)
   const [p] = await rows<{ payment_id: string }>(
     tx,
     sql`select payment_id from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash',
-          ${paidAt ?? new Date(Date.now() - 60_000).toISOString()}::timestamptz, 'Ghi bù (mẫu)'::text, true, ${crypto.randomUUID()}::uuid)`,
+          ${paidAt ? sql`${paidAt}::timestamptz` : sql`now()`}, 'Ghi bù (mẫu)'::text, true, ${crypto.randomUUID()}::uuid)`,
   );
   return p.payment_id;
 }

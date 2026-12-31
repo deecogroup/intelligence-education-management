@@ -78,8 +78,9 @@ test("find, ask, withdraw, approve, open, read, End now, End visit, time up and 
   const { page } = support;
   cleanup = { seed, adminIds: [support.adminId] };
   cleanup.removeImport = await insertMarkedImport(seed);
-  // What no screen of the admin host may carry: in the rendered page (the document HTML after the browser has built it; the React payload that is not drawn is not
-  // read here) and in the visible text for amounts (ADR 0027 §11 test 6).
+  // What no screen of the admin host may carry: in the rendered page (`page.content()`, which includes the inline
+  // React payload of a full page load, but not a payload fetched later by in-app navigation) and, for amounts, in the
+  // visible text (ADR 0027 §11 test 6).
   const hidden = await centerPrivateValues(seed);
   expect(hidden.texts.length).toBeGreaterThan(20);
   expect(hidden.amounts.length).toBeGreaterThan(0);

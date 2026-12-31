@@ -335,7 +335,7 @@ describe("revenue so far (row 188)", () => {
         );
         await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
                              select ${A.id}, ${B2}, ${e.id}, 1, f.fee_vnd, 20000000 from enrolment x left join course_fee f on f.tenant_id = x.tenant_id and f.course_id = x.course_id and f.branch_id = x.branch_id where x.id = ${e.id}`);
-        await tx.execute(sql`select payment_id from app_record_payment(${e.id}::uuid, ${who === SALES ? 1_000_000 : 2_500_000}::bigint, 'cash', ${new Date(Date.now() - 60_000).toISOString()}::timestamptz, 'Ghi bù (mẫu)'::text, true, ${crypto.randomUUID()}::uuid)`);
+        await tx.execute(sql`select payment_id from app_record_payment(${e.id}::uuid, ${who === SALES ? 1_000_000 : 2_500_000}::bigint, 'cash', now(), 'Ghi bù (mẫu)'::text, true, ${crypto.randomUUID()}::uuid)`);
       }
       await as(tx, SYSTEM);
       await tx.execute(sql`select * from app_commission_accrue_pending(200::integer)`);

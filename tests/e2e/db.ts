@@ -5228,7 +5228,8 @@ export async function centerPrivateValues(t: SeedCenter): Promise<{ texts: strin
       ["app_user", "full_name"], ["app_user", "email"], ["student", "full_name"], ["student", "phone"], ["student", "school"],
       ["guardian", "full_name"], ["guardian", "phone"], ["guardian", "email"], ["teacher", "full_name"], ["lead", "note"],
       ["branch", "address"], ["course", "name"], ["import_job", "file_name"], ["import_job", "file_key"],
-      ["message", "rendered_text"], ["message", "recipient_phone_masked"],
+      ["message", "rendered_text"],
+      // message.recipient_phone_masked (a masked number, written only by the delivery worker) is left out: nothing fills it before a send.
     ] as const) {
       const values = await column(table, name);
       // A column that returns nothing would make the leak check pass for the wrong reason.
@@ -5242,16 +5243,49 @@ export async function centerPrivateValues(t: SeedCenter): Promise<{ texts: strin
 
 export const SUPPORT_IMPORT_MARKS = { file: "fake-danh-sach-bimat.xlsx", header: "Cột bí mật fake", rows: 4242 };
 
-/** One import with a marked file name and header, so the support screens have something to leave out. Returns its remover. */
+/** Fake personal values for the columns that `centerPrivateValues` reads and the seed leaves empty. */
+export const SUPPORT_PRIVATE_SAMPLES = {
+  studentCode: "ZZ-HOTRO-01",
+  studentPhone: "0100000987",
+  guardianPhone: "0100000986",
+  guardianEmail: "phu-huynh-bimat@example.com",
+  leadNote: "Ghi chú tư vấn bí mật (mẫu)",
+  branchAddress: "99 Đường Bí Mật Mẫu, Quận Giả",
+};
+
+/**
+ * One import with a marked file name and header, and fake values in the columns the seed leaves empty (a student
+ * phone, a parent email, a lead note, a branch address), so the support screens have
+ * something to leave out and `centerPrivateValues` finds a value in every column. Returns its remover.
+ */
 export async function insertMarkedImport(t: SeedCenter): Promise<() => Promise<void>> {
   const id = randomUUID();
   const { file, header, rows } = SUPPORT_IMPORT_MARKS;
-  await asOwner(t, (tx) =>
-    tx.execute(sql`insert into import_job (id, tenant_id, branch_id, created_by, kind, file_key, file_name, headers, total_rows)
-      values (${id}, app_current_tenant_id(), ${t.branches[0]!.id}, ${seedUser(t, "owner").id}, 'students', ${`imports/${id}/${file}`},
-              ${file}, ARRAY[${header}], ${rows})`),
-  );
+  const p = SUPPORT_PRIVATE_SAMPLES;
+  const branchId = t.branches[0]!.id;
+  const saved = await asOwner(t, async (tx) => {
+    await tx.execute(sql`insert into import_job (id, tenant_id, branch_id, created_by, kind, file_key, file_name, headers, total_rows)
+      values (${id}, app_current_tenant_id(), ${branchId}, ${seedUser(t, "owner").id}, 'students', ${`imports/${id}/${file}`},
+              ${file}, ARRAY[${header}], ${rows})`);
+    const [student] = (await tx.execute(sql`insert into student (tenant_id, branch_id, student_code, full_name, phone)
+      values (app_current_tenant_id(), ${branchId}, ${p.studentCode}, 'Học viên Hỗ trợ (Mẫu)', ${p.studentPhone}) returning id`)) as unknown as { id: string }[];
+    await tx.execute(sql`insert into lead (tenant_id, student_id, branch_id, note) values (app_current_tenant_id(), ${student!.id}, ${branchId}, ${p.leadNote})`);
+    const [guardian] = (await tx.execute(sql`insert into guardian (tenant_id, full_name, phone, email)
+      values (app_current_tenant_id(), 'Phụ huynh Hỗ trợ (Mẫu)', ${p.guardianPhone}, ${p.guardianEmail}) returning id`)) as unknown as { id: string }[];
+    const [branch] = (await tx.execute(sql`select id, address from branch where id = ${branchId}`)) as unknown as { id: string; address: string | null }[];
+    await tx.execute(sql`update branch set address = ${p.branchAddress} where id = ${branchId}`);
+    return { studentId: student!.id, guardianId: guardian!.id, oldAddress: branch!.address };
+  });
   return async () => {
-    await asOwner(t, (tx) => tx.execute(sql`delete from import_job where id = ${id}`));
+    const ownerUrl = process.env.DATABASE_OWNER_URL;
+    if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the support fixture (see .env.example)");
+    await withRlsLifted(ownerUrl, ["branch", "guardian", "import_job", "lead", "lead_stage_event", "student"], async (q) => {
+      await q`update branch set address = ${saved.oldAddress} where id = ${branchId}`;
+      await q`delete from guardian where id = ${saved.guardianId}`;
+      await q`delete from lead_stage_event where student_id = ${saved.studentId}`;
+      await q`delete from lead where student_id = ${saved.studentId}`;
+      await q`delete from student where id = ${saved.studentId}`;
+      await q`delete from import_job where id = ${id}`;
+    });
   };
 }

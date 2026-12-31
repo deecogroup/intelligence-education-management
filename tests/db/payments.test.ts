@@ -385,7 +385,7 @@ describe("app_record_payment (AC3, AC5, AC6)", () => {
 
   it("a repeat with the same idempotency key returns the first payment; other input is refused", async () => {
     const key = crypto.randomUUID();
-    const paidAt = new Date(Date.now() - 60_000).toISOString();
+    const paidAt = new Date(Date.now()).toISOString();
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const [first] = await rows<Recorded>(tx, record(PAY1.enrolmentId, 200_000, { key, paidAt }));
       const [again] = await rows<Recorded>(tx, record(PAY1.enrolmentId, 200_000, { key, paidAt }));
@@ -782,7 +782,7 @@ describe("commission_accrual_job (AC6): completed by the system actor only", () 
 describe("slice A service wrappers (src/modules/records/payments.ts)", () => {
   it("record, replay and void write one audit entry each, with ids and amounts only", async () => {
     const key = crypto.randomUUID();
-    const paidAt = new Date(Date.now() - 60_000);
+    const paidAt = new Date(Date.now());
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const input = { enrolmentId: PAY1.enrolmentId, amountVnd: 150_000, method: "bank_transfer" as const, paidAt, idempotencyKey: key };
       const first = await recordPayment(tx, input);
@@ -815,7 +815,7 @@ describe("slice A service wrappers (src/modules/records/payments.ts)", () => {
   });
 
   it("recordPayment refuses an amount that is not a safe integer before calling the database", async () => {
-    const base = { enrolmentId: PAY1.enrolmentId, method: "cash" as const, paidAt: new Date(Date.now() - 60_000) };
+    const base = { enrolmentId: PAY1.enrolmentId, method: "cash" as const, paidAt: new Date(Date.now()) };
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const out: string[] = [];
       for (const amountVnd of [150_000.5, Number.NaN, 2 ** 53]) {

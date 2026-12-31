@@ -101,8 +101,9 @@ capital-letter name wins over the "các em" rule); with a student Ý, "em ý ki�
   ("KET 3A - Trần Thị Mai"). This may remove too much ("Trần Thị Mai 3A - Tiếng Anh" also removes "Anh"); that is the safe side.
 
 **Known misses that stay:** a class written with letters only and no class word ("Trần Thị Mai-KET", "Trần Thị Mai KET",
-"Starters - Trần Thị Mai"): nothing tells it from a name, so it removes nothing by itself ("Mai-KET" stays one word: the
-given name "Mai" on its own is not removed, only the whole "Mai-KET" is). `namesRemoved` does not show a miss: it can be
+"Starters - Trần Thị Mai"): nothing tells it from a name, so it removes nothing by itself. With one of these stored, neither the given name "Mai" on its
+own nor the full name "Trần Thị Mai" in a text is removed ("Trần Thị Mai nhớ" comes back unchanged); only the whole stored
+form, such as "Trần Thị Mai-KET", is. `namesRemoved` does not show a miss: it can be
 `true` because another word was replaced. The owner has to know this for row 63.
 
 Also known misses, not blocking:
