@@ -16,8 +16,9 @@ The demo is a static snapshot of the seeded app (decision record [0015](../decis
 - **Demo-only data:** `scripts/design/demo-next-level.mts` (a workflow step before the crawl, throwaway database only, refuses a non-local database) names a next course on the renewal rules and raises the lead days so a class is due for a next-level proposal. The shared seed and the tests are not touched. Run it locally after `pnpm db:seed` before `pnpm demo:build` to see the same.
 - **Design-only screens (proposals, not in the app yet):** `scripts/design/demo-consent.mts` writes static pages for "Rút lại đồng ý" (#175, ADR 0010 section 5) under `/design/175/` and `build-demo.mts` adds them to the site; the landing page links to them and each page has a menu of the others. They are listed in `DESIGN_ONLY_PAGES` in `scripts/design/demo-routes.mts`, use only fake names ("(Mẫu)") and are removed when the real screens ship. The Vietnamese text is in one table (`COPY`) at the top of the script, which moves to `messages/vi.json` when the screens are built.
 - **Design pages, #172 "Thông tin thêm của học viên" (approved by the owner; the real screens are built behind `FEATURE_STUDENT_FIELDS`):** `scripts/design/demo-student-fields.mts` writes static pages under `/design/172/` (fake names "(Mẫu)" only): Settings → "Thông tin thêm của học viên" (list with reorder, add and edit dialogs, "Gỡ trường" with its keeps-values explanation, "Trường đã gỡ" with "Dùng lại trường"), "Thông tin thêm" on the student form and profile, the import mapping and check with custom fields, the teacher roster (phone) and the HR attendance list showing only fields marked visible to them. Listed in `DESIGN_ONLY_PAGES`; the Vietnamese text is in one table (`COPY`); the real screens read the same words from `messages/vi.json`. Screenshots of these pages at 375 px and 1280 px: `docs/design/previews/172/`; of the real screens (e2e, seed data): `docs/design/previews/172-real/` (Settings list, edit dialog and remove dialog, student form and profile, import mapping, teacher attendance sheet, HR attendance list).
-- **Design pages, #185 "Truy cập hỗ trợ" (platform support access, ADR 0027 §12; proposed, nothing is built):** `scripts/design/demo-support-access.mts` writes static pages under `/design/185/` (fake data only, no form, no script): the support staff screens (sign-in with its error and too-many-attempts notices, first-time setup, find a center and my requests, request form, opening an approved visit, the three read-only views, visit over) and the center owner's screens (notification, approve or decline, "Hủy duyệt" before the visit is opened, Settings → Truy cập hỗ trợ with "Kết thúc ngay" and history, audit log). Each page has a menu of the others; they are listed in `DESIGN_ONLY_PAGES`. Look at them at 375 px and 1280 px. The Vietnamese text is the `COPY` table, which moves to `messages/vi.json` when the screens are built.
+- **Design pages, #185 "Truy cập hỗ trợ" (platform support access, ADR 0027 §12; approved; the owner's screens and the support staff screens are built):** `scripts/design/demo-support-access.mts` writes static pages under `/design/185/` (fake data only, no form, no script): the support staff screens (sign-in with its error and too-many-attempts notices, first-time setup, find a center and my requests, request form, opening an approved visit, the three read-only views, visit over) and the center owner's screens (notification, approve or decline, "Hủy duyệt" before the visit is opened, Settings → Truy cập hỗ trợ with "Kết thúc ngay" and history, audit log). Each page has a menu of the others; they are listed in `DESIGN_ONLY_PAGES`. Look at them at 375 px and 1280 px. The Vietnamese text is the `COPY` table, which moves to `messages/vi.json` when the screens are built.
 - **Zalo linking, #137 (`FEATURE_ZALO_LINKING`):** the real card on an enrolment, the parent badge and menu on a student and the page `/zalo` are crawled (the seed links one parent, so a linked and a not-linked family both show). The QR dialog makes a code when it opens, so its states are design pages under `/design/137/` written by `scripts/design/demo-zalo-linking.mts`, with the words from `messages/vi.json` and a fake code.
+- **Design pages, #138 AI lesson summary (proposal for the owner; the real teacher screen is not changed until approved):** `scripts/design/demo-lesson-summary.mts` writes static pages under `/design/138/` (phone-first, fake lesson, no form, no script): `button` ("Viết tóm tắt" next to the teacher note), `writing`, `draft` ("Dùng bản này" puts the text in the note, nothing is saved until "Lưu báo cáo"; "Bỏ bản này"; editable), `names-removed`, `error` (report still saves), `topic-required` and `off` (button hidden). Words from `messages/vi.json`. Screenshots at 375 px and 1280 px are in the PR.
 - **Owner approvals ("Cần duyệt", #163, #497):** the real screens `/staff/approvals/m` and `/staff/approvals/m/:type/:id` now show every kind (discount, refund, pay statement, commission statement, promotion draft). `scripts/design/demo-owner-approvals.mts` (workflow step after the manual discounts, throwaway database only, refuses a non-localhost database, safe to run again) adds a waiting refund, puts the seed's second payroll period in review, adds a draft commission statement of a past month and relies on the seed's draft promotion. The old design-only pages under `/design/163/` are retired; `/design/163/inbox` redirects to the real list. The decision dialogs (amount, note, refund method) are not routes, so PR screenshots show them.
 - **Demo-only data, #157:** `scripts/design/demo-owner-overview.mts` (a workflow step before the crawl, throwaway database only, refuses a non-local database, safe to run again) adds a year of fake students, renewals that ended renewed, lost or open, leavers with reasons, leads by source, monthly targets and payments, so the owner's "Học viên và tăng trưởng" screen has history in the demo. The shared seed and the tests are not touched.
 - **Design pages, #162 "Báo cáo tuần" (weekly owner summary by email, `FEATURE_WEEKLY_SUMMARY`, stays off until the owner approves):** `scripts/design/demo-weekly-summary.mts` writes static pages under `/design/162/`: `settings` and `settings-off` (Settings → Báo cáo tuần: on or off, weekday, time, channel "Email"), `email` (the whole email) and `email-short` (without the alerts and approvals sections, as when those features are off). Responsive; look at them at 375 px and 1280 px. Fake data only; the email text is checked against the real renderer by `scripts/design/demo-weekly-summary.test.mts`.
@@ -106,6 +107,291 @@ Colors per center, buttons, forms, status badges, table, dialog, toast, empty an
 <tr>
 <td valign="top"><img src="screens/sign-in-desktop.png" width="640" alt="Sign-in at 1280 px"></td>
 <td valign="top"><img src="screens/sign-in-phone.png" width="240" alt="Sign-in at 375 px"></td>
+</tr>
+</table>
+
+## Platform support host (#185)
+
+`admin.<domain>`, for platform support staff only, behind `FEATURE_SUPPORT_ACCESS`. Not part of the clickable demo or `capture-screens.mts`: these are copies of captures from a local end-to-end run with fake accounts (the setup keys shown belong to throwaway test accounts).
+
+**Sign-in: email, password and code in one form.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-sign-in-desktop.png" width="640" alt="Support sign-in at 1280 px"></td>
+<td valign="top"><img src="screens/support-sign-in-phone.png" width="240" alt="Support sign-in at 375 px"></td>
+</tr>
+</table>
+
+**One answer for every failed sign-in.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-sign-in-error-desktop.png" width="640" alt="Support sign-in error at 1280 px"></td>
+<td valign="top"><img src="screens/support-sign-in-error-phone.png" width="240" alt="Support sign-in error at 375 px"></td>
+</tr>
+</table>
+
+**Too many attempts.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-sign-in-locked-desktop.png" width="640" alt="Support sign-in, too many attempts at 1280 px"></td>
+<td valign="top"><img src="screens/support-sign-in-locked-phone.png" width="240" alt="Support sign-in, too many attempts at 375 px"></td>
+</tr>
+</table>
+
+**First-time setup from the one-time link.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-setup-desktop.png" width="640" alt="Support account setup at 1280 px"></td>
+<td valign="top"><img src="screens/support-setup-phone.png" width="240" alt="Support account setup at 375 px"></td>
+</tr>
+</table>
+
+**Setup with a wrong code: the same key stays.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-setup-code-error-desktop.png" width="640" alt="Support setup, wrong code at 1280 px"></td>
+<td valign="top"><img src="screens/support-setup-code-error-phone.png" width="240" alt="Support setup, wrong code at 375 px"></td>
+</tr>
+</table>
+
+**A used or expired setup link.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-setup-expired-desktop.png" width="640" alt="Support setup, expired link at 1280 px"></td>
+<td valign="top"><img src="screens/support-setup-expired-phone.png" width="240" alt="Support setup, expired link at 375 px"></td>
+</tr>
+</table>
+
+**Home page after sign-in.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-home-desktop.png" width="640" alt="Support home page at 1280 px"></td>
+<td valign="top"><img src="screens/support-home-phone.png" width="240" alt="Support home page at 375 px"></td>
+</tr>
+</table>
+
+### Center owner's screens
+
+`/staff/settings/support-access`, the notification and the audit log (#185, ADR 0027 §13 PR 7). Captured by `tests/e2e/support-access-owner.spec.ts` with `SHOTS_DIR` set.
+
+#### Settings, support access: no request yet
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-owner-access-empty-desktop.png" width="640" alt="Settings, support access: no request yet at 1280 px"></td>
+<td valign="top"><img src="screens/support-owner-access-empty-phone.png" width="240" alt="Settings, support access: no request yet at 375 px"></td>
+</tr>
+</table>
+
+#### The owner's notification
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-owner-notifications-desktop.png" width="640" alt="The owner's notification at 1280 px"></td>
+<td valign="top"><img src="screens/support-owner-notifications-phone.png" width="240" alt="The owner's notification at 375 px"></td>
+</tr>
+</table>
+
+#### Approve or decline a request
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-owner-request-desktop.png" width="640" alt="Approve or decline a request at 1280 px"></td>
+<td valign="top"><img src="screens/support-owner-request-phone.png" width="240" alt="Approve or decline a request at 375 px"></td>
+</tr>
+</table>
+
+#### Approved, not opened: cancel the approval
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-owner-approved-desktop.png" width="640" alt="Approved, not opened: cancel the approval at 1280 px"></td>
+<td valign="top"><img src="screens/support-owner-approved-phone.png" width="240" alt="Approved, not opened: cancel the approval at 375 px"></td>
+</tr>
+</table>
+
+#### An open visit
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-owner-access-open-desktop.png" width="640" alt="An open visit at 1280 px"></td>
+<td valign="top"><img src="screens/support-owner-access-open-phone.png" width="240" alt="An open visit at 375 px"></td>
+</tr>
+</table>
+
+#### Confirming End now
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-owner-access-end-desktop.png" width="640" alt="Confirming End now at 1280 px"></td>
+<td valign="top"><img src="screens/support-owner-access-end-phone.png" width="240" alt="Confirming End now at 375 px"></td>
+</tr>
+</table>
+
+#### History after the visit
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-owner-access-history-desktop.png" width="640" alt="History after the visit at 1280 px"></td>
+<td valign="top"><img src="screens/support-owner-access-history-phone.png" width="240" alt="History after the visit at 375 px"></td>
+</tr>
+</table>
+
+#### Refusal for staff who are not the owner
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-owner-access-refused-desktop.png" width="640" alt="Refusal for staff who are not the owner at 1280 px"></td>
+<td valign="top"><img src="screens/support-owner-access-refused-phone.png" width="240" alt="Refusal for staff who are not the owner at 375 px"></td>
+</tr>
+</table>
+
+#### Audit log with support entries
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-owner-audit-log-desktop.png" width="640" alt="Audit log with support entries at 1280 px"></td>
+<td valign="top"><img src="screens/support-owner-audit-log-phone.png" width="240" alt="Audit log with support entries at 375 px"></td>
+</tr>
+</table>
+
+### Support staff's screens
+
+On the admin host `admin.<domain>` (#185, ADR 0027 §13 PR 8). Captured by `tests/e2e/support-visit.spec.ts` with `SHOTS_DIR` set.
+
+#### Find a center
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-find-desktop.png" width="640" alt="Find a center at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-find-phone.png" width="240" alt="Find a center at 375 px"></td>
+</tr>
+</table>
+
+#### Request form
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-request-desktop.png" width="640" alt="Request form at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-request-phone.png" width="240" alt="Request form at 375 px"></td>
+</tr>
+</table>
+
+#### My requests
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-home-desktop.png" width="640" alt="My requests at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-home-phone.png" width="240" alt="My requests at 375 px"></td>
+</tr>
+</table>
+
+#### Open an approved visit
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-open-desktop.png" width="640" alt="Open an approved visit at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-open-phone.png" width="240" alt="Open an approved visit at 375 px"></td>
+</tr>
+</table>
+
+#### Overview during a visit
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-overview-desktop.png" width="640" alt="Overview during a visit at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-overview-phone.png" width="240" alt="Overview during a visit at 375 px"></td>
+</tr>
+</table>
+
+#### Message delivery
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-delivery-desktop.png" width="640" alt="Message delivery at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-delivery-phone.png" width="240" alt="Message delivery at 375 px"></td>
+</tr>
+</table>
+
+#### Imports
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-imports-desktop.png" width="640" alt="Imports at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-imports-phone.png" width="240" alt="Imports at 375 px"></td>
+</tr>
+</table>
+
+#### Ended by the center's owner
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-ended-by-owner-desktop.png" width="640" alt="Ended by the center's owner at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-ended-by-owner-phone.png" width="240" alt="Ended by the center's owner at 375 px"></td>
+</tr>
+</table>
+
+#### Ended by support
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-ended-desktop.png" width="640" alt="Ended by support at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-ended-phone.png" width="240" alt="Ended by support at 375 px"></td>
+</tr>
+</table>
+
+#### Time is up
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-expired-desktop.png" width="640" alt="Time is up at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-expired-phone.png" width="240" alt="Time is up at 375 px"></td>
+</tr>
+</table>
+
+#### Approved, never opened
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-never-opened-desktop.png" width="640" alt="Approved, never opened at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-never-opened-phone.png" width="240" alt="Approved, never opened at 375 px"></td>
+</tr>
+</table>
+
+#### Declined
+
+<table>
+<tr><th>1280 px</th><th>375 px</th></tr>
+<tr>
+<td valign="top"><img src="screens/support-visit-declined-desktop.png" width="640" alt="Declined at 1280 px"></td>
+<td valign="top"><img src="screens/support-visit-declined-phone.png" width="240" alt="Declined at 375 px"></td>
 </tr>
 </table>
 

@@ -82,6 +82,8 @@ jobs:
       FEATURE_PROMOTION_REPORTS: "on"
       FEATURE_OWNER_APPROVALS: "on"
       FEATURE_OWNER_ALERTS: "on"
+      # The center owner's support access screen (#185). The admin host stays off.
+      FEATURE_SUPPORT_ACCESS: "on"
       FEATURE_RECORD_MERGE: "on"
       FEATURE_STUDENT_FIELDS: "on"
       FEATURE_WEEKLY_CALENDAR: "on"

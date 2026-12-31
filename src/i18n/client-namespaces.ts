@@ -20,6 +20,7 @@ type Catalogue = typeof import("../../messages/vi.json");
 // `satisfies`: a namespace that is not in the catalogue is a type error, and the keys stay literal.
 export const CLIENT_NAMESPACES = {
   "": ["ui"],
+  "admin": ["supportAdmin"],
   "design-system": ["designSystem"],
   "dev": ["devOutbox", "devZaloInbound"],
   "l": ["portalLink", "portalSignIn"],
@@ -43,7 +44,7 @@ export const CLIENT_NAMESPACES = {
   "staff/renewals": ["errors", "renewals"],
   "staff/rooms": ["errors", "roomCalendar", "rooms", "timetable"],
   "staff/schedule": ["classes", "errors", "roomCalendar", "sessionGuests", "timetable", "weeklyCalendar"],
-  "staff/settings": ["centerRules", "commissionRules", "dataExport", "errors", "messageSettings", "studentFields", "users"],
+  "staff/settings": ["centerRules", "commissionRules", "dataExport", "errors", "messageSettings", "studentFields", "supportAccess", "users"],
   "staff/students": ["classes", "errors", "import", "leads", "makeupCredits", "makeupScheduling", "manualDiscounts", "pauses", "paymentSchedule", "payments", "placementTests", "recordMerge", "referrals", "refunds", "roomCalendar", "students", "transfers", "trials", "zaloLinking"],
   "staff/teachers": ["availability", "errors", "payRates", "teachers", "timetable"],
   "staff/tuition": ["errors", "followUpTasks", "tuitionLedger"],

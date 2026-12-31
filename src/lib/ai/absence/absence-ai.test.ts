@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeAbsenceAi, fakeExtract } from "./fake";
 import { createAbsenceAi } from "./provider";
 import { readAbsenceText } from "./read";
-import { redactForAi } from "./redact";
+import { redactForAi } from "../redact";
 import { ABSENCE_AI_TIMEOUT_MS, type AbsenceAiInput, type AbsenceAiProvider } from "./types";
 
 // 2027-01-04 is a Monday.

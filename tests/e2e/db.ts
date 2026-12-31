@@ -5142,3 +5142,98 @@ export async function deleteZaloLinkingData(t: SeedCenter, guardianId: string): 
       and action in ('guardian.channel_linked', 'guardian.channel_unlinked', 'guardian.link_code_created')`;
   });
 }
+
+/**
+ * Removes what one fake support account left at a center (#185): its requests, their audit entries and notifications,
+ * and the account. Only its own rows: the support sign-in spec keeps its accounts.
+ */
+export async function deleteSupportFixtures(t: SeedCenter, adminId: string): Promise<void> {
+  const tables = ["support_view", "support_access", "audit_log", "notification", "platform_admin_event", "platform_admin_attempt",
+    "platform_admin_session", "platform_admin_setup_token", "platform_admin_credential", "platform_admin"];
+  await withRlsLifted(process.env.DATABASE_OWNER_URL!, tables, async (q) => {
+    await q`select set_config('app.tenant_id', ${t.id}, true)`;
+    const ids = q`(select id::text from support_access where platform_admin_id = ${adminId})`;
+    await q`delete from notification where entity_type = 'support_access' and entity_id::text in ${ids}`;
+    await q`delete from audit_log where (entity_type = 'support_access' and entity_id in ${ids}) or platform_admin_id = ${adminId}`;
+    await q`delete from support_view where support_access_id in (select id from support_access where platform_admin_id = ${adminId})`;
+    for (const table of ["support_access", "platform_admin_event", "platform_admin_attempt", "platform_admin_session", "platform_admin_setup_token", "platform_admin_credential"]) {
+      await q.unsafe(`delete from ${table} where platform_admin_id = $1`, [adminId]);
+    }
+    await q`delete from platform_admin where id = ${adminId}`;
+  });
+}
+
+/** Moves a support request or visit into the past (#185), so that "24 hours later" and "time is up" can be shown. */
+export async function ageSupportAccess(t: SeedCenter, id: string, by: string): Promise<void> {
+  await withRlsLifted(process.env.DATABASE_OWNER_URL!, ["support_access"], async (q) => {
+    await q`select set_config('app.tenant_id', ${t.id}, true)`;
+    await q`alter table support_access disable trigger support_access_guard`;
+    await q`update support_access set created_at = created_at - ${by}::interval, request_expires_at = request_expires_at - ${by}::interval,
+        decided_at = decided_at - ${by}::interval, opened_at = opened_at - ${by}::interval, expires_at = expires_at - ${by}::interval,
+        ended_at = ended_at - ${by}::interval where id = ${id}`;
+    await q`set constraints all immediate`;
+    await q`alter table support_access enable trigger support_access_guard`;
+  });
+}
+
+/** How many screens of a visit were opened: one row per screen load (#185). */
+export async function supportViewCount(t: SeedCenter, id: string): Promise<number> {
+  return withRlsLifted(process.env.DATABASE_OWNER_URL!, ["support_view"], async (q) => {
+    await q`select set_config('app.tenant_id', ${t.id}, true)`;
+    const [row] = await q<{ n: number }[]>`select count(*)::int as n from support_view where support_access_id = ${id}`;
+    return row!.n;
+  });
+}
+
+/** The one support account with this code. */
+export async function supportAdminId(code: string): Promise<string> {
+  return withRlsLifted(process.env.DATABASE_OWNER_URL!, ["platform_admin"], async (q) => {
+    const [row] = await q<{ id: string }[]>`select id from platform_admin where support_code = ${code}`;
+    return row!.id;
+  });
+}
+
+/** Lets the current code step be used again: a test opens a visit within seconds of signing in. */
+export async function freshSupportCodeStep(adminId: string): Promise<void> {
+  await withRlsLifted(process.env.DATABASE_OWNER_URL!, ["platform_admin_credential"], async (q) => {
+    await q`update platform_admin_credential set last_totp_step = 0 where platform_admin_id = ${adminId}`;
+  });
+}
+
+/**
+ * For the leak test of the support screens (#185, ADR 0027 §11 test 6): what a center keeps about people, money and
+ * files, which no screen of the admin host may show. Read as the center's owner.
+ */
+export async function centerPrivateValues(t: SeedCenter): Promise<{ texts: string[]; amounts: number[] }> {
+  return asOwner(t, async (tx) => {
+    const column = async (table: string, name: string) =>
+      ((await tx.execute(sql.raw(`select distinct ${name}::text as v from ${table} where ${name} is not null`))) as unknown as { v: string }[]).map((r) => r.v);
+    const texts: string[] = [];
+    for (const [table, name] of [
+      ["app_user", "full_name"], ["app_user", "email"], ["student", "full_name"], ["student", "phone"], ["student", "school"],
+      ["guardian", "full_name"], ["guardian", "phone"], ["guardian", "email"], ["teacher", "full_name"], ["lead", "note"],
+      ["branch", "address"], ["course", "name"], ["import_job", "file_name"], ["import_job", "file_key"],
+      ["message", "rendered_text"], ["message", "recipient_phone_masked"],
+    ] as const) {
+      texts.push(...(await column(table, name)).filter((v) => v.trim().length > 3));
+    }
+    const amounts = [...(await column("payment", "amount_vnd")), ...(await column("enrolment_price", "agreed_price_vnd"))];
+    return { texts, amounts: amounts.map(Number).filter((n) => Math.abs(n) >= 100_000) };
+  });
+}
+
+export const SUPPORT_IMPORT_MARKS = { file: "fake-danh-sach-bimat.xlsx", header: "Cột bí mật fake", rows: 4242 };
+
+/** One import with a marked file name and header, so the support screens have something to leave out. Returns its remover. */
+export async function insertMarkedImport(t: SeedCenter): Promise<() => Promise<void>> {
+  const id = randomUUID();
+  const { file, header, rows } = SUPPORT_IMPORT_MARKS;
+  await asOwner(t, (tx) =>
+    tx.execute(sql`insert into import_job (id, tenant_id, branch_id, created_by, kind, file_key, file_name, headers, total_rows)
+      values (${id}, app_current_tenant_id(), ${t.branches[0]!.id}, ${seedUser(t, "owner").id}, 'students', ${`imports/${id}/${file}`},
+              ${file}, ARRAY[${header}], ${rows})`),
+  );
+  return async () => {
+    await asOwner(t, (tx) => tx.execute(sql`delete from import_job where id = ${id}`));
+  };
+}

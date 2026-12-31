@@ -6,6 +6,13 @@
 //   root domain, /sample/* (public/)   -> 200: static sample files the design system shows
 //   root domain, any other path        -> 404 (center pages like /login exist only on a center)
 //   active center, APEX_ONLY_PATHS     -> 404 (product pages are not center pages)
+//   admin host (ADR 0027 §4; only with FEATURE_SUPPORT_ACCESS and ADMIN_HOST on)
+//     "/"                              -> 307 to /admin
+//     /admin/** without the admin cookie (not sign-in or setup) -> 307 to /admin/sign-in
+//     /admin/**                        -> request continues, Cache-Control: no-store, noindex; /admin/setup/<token>
+//                                         also Referrer-Policy: no-referrer. requireAdmin() does the real check
+//     anything else, /api/** included  -> 404
+//   every other host, /admin/**        -> 404
 //   any host, /dev/*, not dev or test  -> 404 (dev-only pages, ADR 0009 §4); /dev/zalo-inbound also opens on
 //                                         staging and asks for a staff session like /staff (ADR 0028 §7)
 //   active center, /zalo (public, ADR 0029) with FEATURE_ZALO_LINKING off -> 404
@@ -41,11 +48,22 @@ import {
   sessionCookieOptions,
   STAFF_HOME,
 } from "@/lib/auth/config";
+import { adminCookieOptions } from "@/lib/auth/admin/cookie-config";
 import { PASSWORD_RESET_ROUTE } from "@/lib/auth/password-reset/contract";
 import { STAFF_INVITATION_ROUTE } from "@/lib/auth/staff-invitation/contract";
 import { isWellFormedToken } from "@/lib/auth/token";
 import { env, isDevLike } from "@/lib/env";
-import { APEX_ONLY_PATHS, isApexPath, isDevOnlyPath, isZaloSimulatorPath, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
+import {
+  ADMIN_PATH,
+  ADMIN_SETUP_PATH_PREFIX,
+  ADMIN_SIGN_IN_PATH,
+  APEX_ONLY_PATHS,
+  isAdminPath,
+  isApexPath,
+  isDevOnlyPath,
+  isZaloSimulatorPath,
+  NOT_FOUND_PATH,
+} from "@/lib/tenancy/routes";
 import { resolveSite } from "@/lib/tenancy/site";
 import { FORBIDDEN_STATUS, renderPortalForbiddenPage, renderStaffOnPortalForbiddenPage } from "@/lib/tenancy/forbidden-page";
 import { ZALO_LINK_PATH } from "@/features/zalo-linking/paths";
@@ -76,7 +94,24 @@ async function proxyRequest(request: NextRequest, forward: Headers | null) {
   const next = () => (forward ? NextResponse.next({ request: { headers: forward } }) : NextResponse.next());
   // The raw Host header: the same value server components read through headers().
   const site = await resolveSite(request.headers.get("host"));
+  if (site.kind !== "admin" && isAdminPath(request.nextUrl.pathname)) return notFound(request);
   switch (site.kind) {
+    case "admin": {
+      const path = request.nextUrl.pathname;
+      if (path === "/") return NextResponse.redirect(new URL(ADMIN_PATH, request.url));
+      if (!isAdminPath(path)) return notFound(request);
+      // Cookie presence only, as for /staff; requireAdmin() checks the session in the database.
+      const publicPage = path === ADMIN_SIGN_IN_PATH || path.startsWith(ADMIN_SETUP_PATH_PREFIX);
+      if (!publicPage && !request.cookies.get(adminCookieOptions(env().AUTH_INSECURE_DEV_COOKIE).name)?.value) {
+        return NextResponse.redirect(new URL(ADMIN_SIGN_IN_PATH, request.url));
+      }
+      const response = next();
+      response.headers.set("Cache-Control", "no-store");
+      response.headers.set("X-Robots-Tag", "noindex, nofollow");
+      // A setup link carries its token in the path: never sent as a Referer.
+      if (path.startsWith(ADMIN_SETUP_PATH_PREFIX)) response.headers.set("Referrer-Policy", "no-referrer");
+      return response;
+    }
     case "apex":
       return isApexPath(request.nextUrl.pathname) ? next() : notFound(request);
     case "not-found":

@@ -36,6 +36,7 @@ import {
   LandmarkIcon,
   LayoutDashboardIcon,
   LibraryIcon,
+  LifeBuoyIcon,
   MessageSquareTextIcon,
   ListChecksIcon,
   ScrollTextIcon,
@@ -160,6 +161,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "settings/commission-rules", labelKey: "commissionRules", icon: PercentIcon, requires: { action: "read", resource: "commission_rules" } },
     // Users (issue #77): the owner only (the `users` resource; defaults row 59 is open).
     { segment: "settings/users", labelKey: "users", icon: UserCogIcon, requires: { action: "read", resource: "users" } },
+    // Support access (#185, ADR 0027): the owner approves platform support visits; behind FEATURE_SUPPORT_ACCESS (the layout hides it while off).
+    { segment: "settings/support-access", labelKey: "supportAccess", icon: LifeBuoyIcon, requires: { action: "read", resource: "settings" } },
     // Audit log (issue #180): the owner only.
     { segment: "settings/audit-log", labelKey: "auditLog", icon: ScrollTextIcon, requires: { action: "read", resource: "settings" } },
     // Usage (issue #182): the owner only.

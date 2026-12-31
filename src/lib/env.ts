@@ -24,7 +24,7 @@ const IMPLEMENTED_OTP_CHANNELS: ReadonlySet<string> = new Set(["fake"]);
 export const MESSAGE_CHANNEL_VALUES = ["fake", "zalo"] as const;
 
 /**
- * Values of AI_PROVIDER (#136, ADR 0030 §1): who reads parents' absence messages. Only `fake` exists
+ * Values of AI_PROVIDER (#136, ADR 0030 §1): who reads parents' absence messages and writes lesson summaries (ADR 0031). Only `fake` exists
  * (fixed phrases, no network); no real provider is chosen (defaults row 63).
  */
 export const AI_PROVIDER_VALUES = ["fake"] as const;
@@ -37,6 +37,9 @@ export const EMAIL_DRIVER_VALUES = ["fake", "smtp"] as const;
  * AUTH_EMAIL_HMAC_KEY there). Rate-limit rows made with it reveal nothing a guess could not.
  */
 export const DEV_EMAIL_HMAC_KEY = "iem-development-only-email-hmac-key-not-secret";
+
+/** Public development key for the support sign-in digests (ADR 0027). Development and test only. */
+export const DEV_ADMIN_HMAC_KEY = "iem-development-only-admin-hmac-key-not-secret";
 
 /**
  * Public development key for portal one-time code hashes (ADR 0010). Used only in development
@@ -153,6 +156,30 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_NEXT_LEVEL must be on or off" })),
+    // Platform support access (#185, ADR 0027): "on" opens the center owner's screens (PR 7) and lets an
+    // instance with ADMIN_HOST=on serve the admin host. Off by default: the admin host is then "not found".
+    FEATURE_SUPPORT_ACCESS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_SUPPORT_ACCESS must be on or off" })),
+    // Whether this instance serves `admin.<root domain>`. Only such an instance gets the three settings below.
+    ADMIN_HOST: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "ADMIN_HOST must be on or off" })),
+    // The support login (iem_support): no table rights, only the functions of ADR 0027 §11. Admin instance only.
+    DATABASE_SUPPORT_URL: z.string().url().optional(),
+    // 32 random bytes, base64: encrypts the support accounts' second-factor secrets. _PREVIOUS only decrypts,
+    // during a key change. Admin instance only; never the worker. Secret store.
+    ADMIN_TOTP_KEY: z.string().trim().min(1).optional(),
+    ADMIN_TOTP_KEY_PREVIOUS: z.string().trim().min(1).optional(),
+    // HMAC key for the email and IP digests of support sign-ins. At least 32 characters. Not AUTH_EMAIL_HMAC_KEY,
+    // so support rows cannot be matched with sign-ins at centers. Admin instance only. Secret store.
+    ADMIN_HMAC_KEY: z.string().min(32, "ADMIN_HMAC_KEY must be at least 32 characters").optional(),
     // Make-up scheduling (#126): "on" shows "Xếp lịch học bù" on the student profile and the teacher's
     // separate make-up sheet. Off by default; the schedule, unbook and booking-mark actions then
     // answer not found. The attendance save's make-up sync is always on.
@@ -326,8 +353,16 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_ABSENCE_MESSAGES must be on or off" })),
-    // Who reads the free text of those messages (ADR 0030 §1): only `fake` exists. Unset means fake outside
-    // production and no provider in production. fake is refused in production.
+    // AI lesson summary for parents on the teacher's lesson report (#138, ADR 0031): "on" lets the route answer and the
+    // report view offer the button (also needs the center's setting `lesson_summary.ai_enabled` and a provider).
+    FEATURE_LESSON_SUMMARY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_LESSON_SUMMARY must be on or off" })),
+    // The AI provider of both AI features (absence messages, ADR 0030 §1; lesson summaries, ADR 0031 §1): only `fake`
+    // exists. Unset means fake outside production and no provider in production. fake is refused in production.
     AI_PROVIDER: z.enum(AI_PROVIDER_VALUES, { error: "AI_PROVIDER must be fake or unset" }).optional(),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
@@ -503,10 +538,12 @@ const schema = z
       APP_ROOT_DOMAIN: value.APP_ROOT_DOMAIN ?? DEV_ROOT_DOMAIN,
       TRUSTED_PROXY_HOPS: value.TRUSTED_PROXY_HOPS ?? 0,
       AUTH_EMAIL_HMAC_KEY: value.AUTH_EMAIL_HMAC_KEY ?? DEV_EMAIL_HMAC_KEY,
+      /** null only outside development and test without the variable (refused when ADMIN_HOST=on). */
+      ADMIN_HMAC_KEY: value.ADMIN_HMAC_KEY ?? (devLike ? DEV_ADMIN_HMAC_KEY : null),
       AUTH_INSECURE_DEV_COOKIE: value.AUTH_INSECURE_DEV_COOKIE === "1",
       /** null = no delivery channel (production until Zalo/SMS exist): messages fail `channel_not_configured`. */
       MESSAGE_CHANNEL: value.MESSAGE_CHANNEL ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
-      /** null = no AI provider (production): free text of absence messages goes to staff unread. */
+      /** null = no AI provider (production): absence messages go to staff unread and no lesson summary is offered. */
       AI_PROVIDER: value.AI_PROVIDER ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
       /** null = email not configured (production without a driver). */
       EMAIL_DRIVER: value.EMAIL_DRIVER ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
@@ -540,6 +577,25 @@ function validateZaloEnv(parsed: Pick<Env, (typeof ZALO_SETTINGS)[number] | "CHA
   for (const name of ["CHANNEL_CREDENTIAL_KEY", "CHANNEL_CREDENTIAL_KEY_PREVIOUS"] as const) {
     const value = parsed[name];
     if (value !== undefined && !isCredentialKey(value)) throw new Error(`${name} must be 32 random bytes, base64 encoded`);
+  }
+}
+
+/** ADMIN_HOST=on (ADR 0027 §9): the flag, the three secrets and, on real deployments, the client's address. */
+function validateAdminEnv(parsed: Env): void {
+  if (parsed.FEATURE_SUPPORT_ACCESS !== "on") throw new Error("ADMIN_HOST=on needs FEATURE_SUPPORT_ACCESS=on");
+  for (const name of ["DATABASE_SUPPORT_URL", "ADMIN_TOTP_KEY", "ADMIN_HMAC_KEY"] as const) {
+    if (!parsed[name]) throw new Error(`${name} is required when ADMIN_HOST=on`);
+  }
+  for (const name of ["ADMIN_TOTP_KEY", "ADMIN_TOTP_KEY_PREVIOUS"] as const) {
+    const value = parsed[name];
+    if (value !== undefined && !isCredentialKey(value)) throw new Error(`${name} must be 32 random bytes, base64 encoded`);
+  }
+  // ADR 0027 §9: not the public development value, and not the centers' key.
+  if (!isDevLike(parsed) && (parsed.ADMIN_HMAC_KEY === DEV_ADMIN_HMAC_KEY || parsed.ADMIN_HMAC_KEY === parsed.AUTH_EMAIL_HMAC_KEY)) {
+    throw new Error("ADMIN_HMAC_KEY must be its own secret: not the development value and not AUTH_EMAIL_HMAC_KEY");
+  }
+  if (!isDevLike(parsed) && parsed.TRUSTED_PROXY_HOPS < 1) {
+    throw new Error("TRUSTED_PROXY_HOPS must be above 0 when ADMIN_HOST=on: the sign-in limits need the client address");
   }
 }
 
@@ -578,9 +634,10 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     );
   }
   if (parsed.MESSAGE_CHANNEL === "zalo") validateZaloEnv(parsed);
+  if (parsed.ADMIN_HOST === "on") validateAdminEnv(parsed);
   if (parsed.AI_PROVIDER === "fake" && parsed.DEPLOY_ENV === "production") {
     throw new Error(
-      "AI_PROVIDER=fake is not allowed when DEPLOY_ENV=production: parents' messages would be read by a test double. " +
+      "AI_PROVIDER=fake is not allowed when DEPLOY_ENV=production: parents' messages would be read, and lesson summaries written, by a test double. " +
         "Leave it unset: no real provider exists yet.",
     );
   }

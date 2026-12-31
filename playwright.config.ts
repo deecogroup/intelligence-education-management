@@ -44,6 +44,11 @@ export default defineConfig({
         // key is a public test-only value.
         env: {
           FEATURE_IMPORT_WIZARD: "on",
+          // Platform support access (ADR 0027): the admin host at admin.localhost, when the support login is set.
+          // The keys are public test-only values.
+          ...(process.env.DATABASE_SUPPORT_URL
+            ? { FEATURE_SUPPORT_ACCESS: "on", ADMIN_HOST: "on", ADMIN_TOTP_KEY: Buffer.from("e2e-only-admin-totp-key-32-bytes").toString("base64") }
+            : {}),
           FEATURE_PORTAL_CONSENT: "on",
           FEATURE_SESSION_CHANGES: "on",
           FEATURE_STUDENT_MOVE: "on",

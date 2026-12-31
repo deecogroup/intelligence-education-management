@@ -20,6 +20,7 @@ Decision records:
 - `docs/decisions/0028-incoming-zalo-messages.md` (Proposed) – incoming Zalo messages: one signed address for all centers, center found from the OA id, stored once, matched by link only, quick-reply format, simulator
 - `docs/decisions/0029-linking-families-to-zalo.md` (Proposed) – linking families to Zalo: one-time code by QR or invitation, proven shared phone, when links end, state without ids for staff
 - `docs/decisions/0030-absence-messages-ai.md` (Proposed) – parents' absence messages read by AI: three switches, no provider yet, what is sent, at most two questions, when staff take over
+- `docs/decisions/0031-lesson-summary-ai.md` (Proposed) – AI summary of a lesson for parents: a draft the teacher edits and saves through the unchanged report save, no migration, names taken out before anything is sent, no provider yet
 
 ## 1. Tenancy model
 

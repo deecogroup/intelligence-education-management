@@ -3,6 +3,10 @@
 // reaches it from a seed page (or add its path to `seeds`) and that it is not in `EXCLUDE`.
 // Everything captured is generated, obviously fake seed data.
 
+// Not captured: the platform support host admin.<domain>/admin/** (#185, ADR 0027). It is not a center's screen, has
+// its own login with a second factor, and no account exists outside development and test. The approved design pages
+// are /design/185/*; screenshots of the built screens are on the PRs.
+//
 export type Role = "owner" | "teacher" | "parent";
 
 export type RoleRoutes = {
@@ -64,7 +68,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/costs", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/settings/messages/zalo_follow_invite", "/staff/messages/approval", "/staff/messages/unmatched", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts", "/staff/settings/student-fields", "/staff/students/import", "/staff/students/00000000-0000-4000-8003-0000000a0007", "/staff/students/00000000-0000-4000-8003-0000000a0007/enrolments/00000000-0000-4000-8004-0000000a0006", "/staff/students/00000000-0000-4000-8003-0000000a0008/enrolments/00000000-0000-4000-8004-0000000a0007", "/staff/absences/review"],
+    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/costs", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/support-access", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/settings/messages/zalo_follow_invite", "/staff/messages/approval", "/staff/messages/unmatched", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts", "/staff/settings/student-fields", "/staff/students/import", "/staff/students/00000000-0000-4000-8003-0000000a0007", "/staff/students/00000000-0000-4000-8003-0000000a0007/enrolments/00000000-0000-4000-8004-0000000a0006", "/staff/students/00000000-0000-4000-8003-0000000a0008/enrolments/00000000-0000-4000-8004-0000000a0007", "/staff/absences/review"],
     prefixes: ["/staff"],
   },
   // Office roles on /teacher/pay and /teacher/pay/[periodId] (#317, no flag): the not-a-teacher state links to /staff/payroll;
@@ -176,7 +180,8 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
  *   #638 `scripts/design/demo-lessons-left.mts`: the new field "Ưu đãi gia hạn sớm cho khóa học theo buổi" on Settings → Quy định của trung tâm, group "Tư vấn và bán hàng" (before, after empty, after with 3, out-of-range error, branch manager read-only). Not in the app yet. Demo only.
  *   #653 `scripts/design/demo-lessons-left-help.mts`: only the help text of that field, before ("và còn ít nhất 1 buổi") and after (the whole day of the last marked lesson still counts, nothing the day after), at /design/653/. Demo only.
- *   #185 `scripts/design/demo-support-access.mts`: platform support access (ADR 0027 §12, screens 1-11): admin sign-in, setup, request and visit, the three read-only views, and the center owner's notification, approve/decline, Settings → Truy cập hỗ trợ and audit log. Nothing is built; the pages have no form and no script. Answers to the open questions (§10) are in `POLICY` there.
+ *   #138 `scripts/design/demo-lesson-summary.mts`: the AI lesson summary on the teacher's phone lesson report (/design/138/): the button "Viết tóm tắt", writing, the draft with "Dùng bản này" / "Bỏ bản này", names replaced, error, topic missing, and the button hidden when the center turns it off. Design only until the owner approves; the real screen is not changed.
+ *   #185 `scripts/design/demo-support-access.mts`: platform support access (ADR 0027 §12, screens 1-11): admin sign-in, setup, request and visit, the three read-only views, and the center owner's notification, approve/decline, Settings → Truy cập hỗ trợ and audit log. The admin screens are built (#185 PR 8, on the admin host, not crawled; screenshots docs/design/screens/support-visit-*); so are the owner's: Settings → Truy cập hỗ trợ /staff/settings/support-access (FEATURE_SUPPORT_ACCESS, listed as a seed; the demo has no support account, so it shows the empty state; the pages stay as the reference). The pages have no form and no script. Answers to the open questions (§10) are in `POLICY` there.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
  *   build-demo.mts leaves one redirect page at /design/163/inbox for old links.)
  */
@@ -190,6 +195,14 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 137, path: "/design/137/stopped", role: "owner", viewport: "desktop" },
   { issue: 137, path: "/design/137/remove", role: "owner", viewport: "desktop" },
   { issue: 137, path: "/design/137/other-branch", role: "owner", viewport: "phone" },
+  // #138 AI lesson summary on the teacher's phone lesson report (ADR 0031): design only until the owner approves; the real screen is not changed.
+  { issue: 138, path: "/design/138/button", role: "owner", viewport: "phone" },
+  { issue: 138, path: "/design/138/writing", role: "owner", viewport: "phone" },
+  { issue: 138, path: "/design/138/draft", role: "owner", viewport: "phone" },
+  { issue: 138, path: "/design/138/names-removed", role: "owner", viewport: "phone" },
+  { issue: 138, path: "/design/138/error", role: "owner", viewport: "phone" },
+  { issue: 138, path: "/design/138/topic-required", role: "owner", viewport: "phone" },
+  { issue: 138, path: "/design/138/off", role: "owner", viewport: "phone" },
   { issue: 175, path: "/design/175/portal-more", role: "parent", viewport: "phone" },
   { issue: 175, path: "/design/175/portal-consent", role: "parent", viewport: "phone" },
   { issue: 175, path: "/design/175/portal-consent-confirm", role: "parent", viewport: "phone" },
@@ -204,7 +217,7 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 175, path: "/design/175/staff-student", role: "owner", viewport: "desktop" },
   { issue: 175, path: "/design/175/staff-consent-form", role: "owner", viewport: "desktop" },
   { issue: 175, path: "/design/175/staff-consent-form-error", role: "owner", viewport: "desktop" },
-  // #185 platform support access (ADR 0027 §12, design only, nothing is built): support screens on the admin host and the center owner's screens. Responsive: look at 375 px and 1280 px.
+  // #185 platform support access (ADR 0027 §12, kept as the reference; the owner screens are built since PR 7, the support screens since PR 8): support screens on the admin host and the center owner's screens. Responsive: look at 375 px and 1280 px.
   { issue: 185, path: "/design/185/sign-in", role: "owner", viewport: "desktop" },
   { issue: 185, path: "/design/185/sign-in-error", role: "owner", viewport: "desktop" },
   { issue: 185, path: "/design/185/sign-in-locked", role: "owner", viewport: "desktop" },

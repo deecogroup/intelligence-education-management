@@ -122,6 +122,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/reports/students/list": { action: "read", resource: "student_reports" },
   // Center rules (issue #78): the owner edits, branch managers read; everyone else is refused.
   "/staff/settings/rules": { action: "read", resource: "center_rules" },
+  // Support access (#185, behind FEATURE_SUPPORT_ACCESS, on when the support login is set): the owner only; everyone else is refused and it is audited.
+  "/staff/settings/support-access": { action: "read", resource: "settings" },
   // Audit log (issue #180): the owner only; everyone else is refused.
   "/staff/settings/audit-log": { action: "read", resource: "settings" },
   // Usage (issue #182): the owner only (resource `usage`); everyone else is refused.

@@ -27,7 +27,7 @@ import {
   type AbsenceAiResult,
 } from "@/lib/ai/absence/types";
 import { readAbsenceText } from "@/lib/ai/absence/read";
-import { redactForAi } from "@/lib/ai/absence/redact";
+import { redactForAi } from "@/lib/ai/redact";
 import { writeAudit } from "@/lib/audit/write";
 import { todayIn } from "@/lib/format/date";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";

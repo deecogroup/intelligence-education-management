@@ -66,6 +66,8 @@ type Row = {
   oa_branch_name: string | null;
   oa_opened_on: string | null;
   oa_cleared: boolean | null;
+  sa_code: string | null;
+  sa_minutes: number | null;
 };
 
 /**
@@ -97,7 +99,8 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
            rg.full_name as referrer_name, (rf.id is not null) as has_referral,
            dr.id::text as dr_id, dr.enrolment_id::text as dr_enrolment_id, ds.id::text as dr_student_id, ds.full_name as dr_student_name,
            dc.name as dr_course_name, db.name as dr_branch_name, dr.requested_amount_vnd as dr_requested, dr.decided_amount_vnd as dr_decided, dr.decision_note as dr_note,
-           oa.id::text as oa_id, oa.kind as oa_kind, ob.name as oa_branch_name, oa.opened_on::text as oa_opened_on, (oa.cleared_at is not null) as oa_cleared
+           oa.id::text as oa_id, oa.kind as oa_kind, ob.name as oa_branch_name, oa.opened_on::text as oa_opened_on, (oa.cleared_at is not null) as oa_cleared,
+           sa.support_code as sa_code, sa.minutes as sa_minutes
       from notification n
       left join leave_request_part p on n.entity_type = 'leave_request_part' and p.id = n.entity_id
       left join leave_request r on r.id = p.leave_request_id
@@ -119,6 +122,7 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
       left join branch db on db.id = dr.branch_id
       left join owner_alert oa on n.entity_type = 'owner_alert' and oa.id = n.entity_id
       left join branch ob on ob.id = oa.branch_id
+      left join support_access sa on n.entity_type = 'support_access' and sa.id = n.entity_id
      where true ${cursor}
      order by n.created_at desc, n.id desc
      limit ${limit + 1}`)) as unknown as Row[];
@@ -197,6 +201,7 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
       r.kind === "owner_alert.opened" && r.oa_id && r.oa_kind && r.oa_opened_on && !alertsHidden
         ? { alertId: r.oa_id, kind: r.oa_kind, branchName: r.oa_branch_name, openedOn: r.oa_opened_on, cleared: r.oa_cleared === true }
         : null,
+    support: r.kind.startsWith("support.") && r.sa_code ? { supportCode: r.sa_code, minutes: Number(r.sa_minutes) } : null,
   }));
   const last = page[page.length - 1];
   return ok({ items, nextBefore: rows.length > limit && last ? `${last.created_at as string}|${last.id}` : null });

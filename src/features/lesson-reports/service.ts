@@ -31,6 +31,7 @@ import { tenantTimeZone } from "@/features/teachers/timetable";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
+import { getTenantSettings } from "@/lib/settings";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { formatDate as formatDay, formatDateTime } from "@/lib/format/date";
 import {
@@ -108,9 +109,18 @@ export type LessonReportView = {
   readOnlyReason: LessonReportReadOnlyReason | null;
   /** The owner or a branch manager after the teacher's window: a save needs a reason code. */
   correctionNeedsReason: boolean;
+  /**
+   * The "Viết tóm tắt" button may be shown (#138, ADR 0031 §2): feature flag on, the center's setting on, a provider
+   * exists, the caller may save, and is the session's teacher or substitute. False unless the caller says the flag and
+   * a provider are there; the route checks everything again.
+   */
+  canSummarize: boolean;
 };
 
-type SessionRow = {
+/** What the caller knows about the AI lesson summary outside the database (env flag, provider). */
+export type LessonSummaryAvailability = { featureOn: boolean; providerAvailable: boolean };
+
+export type SessionRow = {
   id: string;
   class_id: string;
   branch_id: string;
@@ -132,7 +142,7 @@ const entity = (id?: string) => ({
   entity: { type: "class_session" as const, id },
 });
 
-async function loadSession(
+export async function loadSession(
   tx: Tx,
   ctx: PermissionContext,
   sessionId: string,
@@ -154,7 +164,7 @@ async function loadSession(
   return row;
 }
 
-function kindFor(
+export function kindFor(
   ctx: PermissionContext,
   s: SessionRow,
 ): LessonReportView["session"]["kind"] | null {
@@ -280,6 +290,7 @@ export async function getLessonReport(
   tx: Tx,
   ctx: PermissionContext,
   sessionId: string,
+  summary: LessonSummaryAvailability = { featureOn: false, providerAvailable: false },
 ): Promise<LessonReportView | null> {
   authorize(ctx, "read", "lesson_reports", null, { ...entity(sessionId), ownRows: true });
   const s = await loadSession(tx, ctx, sessionId);
@@ -368,6 +379,13 @@ export async function getLessonReport(
             : !s.may_write
               ? "closed"
               : null;
+  const canSummarize =
+    summary.featureOn &&
+    summary.providerAvailable &&
+    readOnlyReason === null &&
+    (kind === "teacher" || kind === "substitute") &&
+    can(ctx, "write", "lesson_summary", s.branch_id) &&
+    (await getTenantSettings(tx, ["lesson_summary.ai_enabled"]))["lesson_summary.ai_enabled"];
   const start = toLocal(new Date(s.starts_ms), timeZone);
   return {
     session: {
@@ -410,6 +428,7 @@ export async function getLessonReport(
     canSave: readOnlyReason === null,
     readOnlyReason,
     correctionNeedsReason: readOnlyReason === null && isManager(ctx) && closed,
+    canSummarize,
   };
 }
 

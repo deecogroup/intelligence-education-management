@@ -281,6 +281,12 @@ export const PERMISSION_RESOURCES = [
    */
   "lesson_reports",
   /**
+   * The AI draft of a lesson report's parent summary (issue #138, ADR 0031): nobody reads it (nothing is stored), and
+   * only the teacher who may write the report writes it (`own`: the substitute if there is one, else the class teacher,
+   * inside the attendance window). The owner and branch managers may correct reports but get no draft (403).
+   */
+  "lesson_summary",
+  /**
    * Class test sheets and the scores on them (issue #173, migration 0116; defaults rows 23, 73):
    * mid- and end-of-course tests of a class with a score, level and comment per student. The
    * student-records roles of the branch read them (the accountant and sales read only), and so does
@@ -735,6 +741,8 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { ...OFFICE, teacher: "own" },
     write: { owner: "all", branch_manager: "branch", teacher: "own" },
   },
+  // AI draft of the parent summary (issue #138, ADR 0031): the session's teacher or substitute only.
+  lesson_summary: { read: {}, write: { teacher: "own" } },
   // Class test sheets and scores (issue #173; 0116): the student-records roles of the branch and a
   // teacher of the class read; the owner, branch managers and a teacher of the class write. HR none.
   class_assessments: {

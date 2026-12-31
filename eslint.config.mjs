@@ -2,7 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-function restrictedImports(blockFakeData, blockPlatform = true, workerPath = false) {
+function restrictedImports(blockFakeData, blockPlatform = true, workerPath = false, blockSupport = true) {
   return {
     paths: [
       // Worker guard: the audit index has "server-only" and crashes the worker (tsx, outside Next).
@@ -15,6 +15,10 @@ function restrictedImports(blockFakeData, blockPlatform = true, workerPath = fal
         group: ["@/db/client", "@/db/tenant", "**/db/client"],
         message: "Import from @/db and run queries inside withTenant().",
       },
+      // The support login's functions (ADR 0027 §11): the admin side of support access alone.
+      ...(blockSupport
+        ? [{ group: ["@/db/support", "@/db/support-pool", "**/db/support", "**/db/support-pool"], message: "Only src/features/support-access/admin/ uses the support login." }]
+        : []),
       ...(blockPlatform
         ? [{ group: ["@/db/platform", "**/db/platform"], message: "Platform-level reads are for the job scheduler (src/jobs/) only." }]
         : []),
@@ -100,6 +104,10 @@ const eslintConfig = defineConfig([
     files: ["src/**/*.test.{ts,tsx}", "src/**/test-support/**", "src/lib/fake/**"],
     ignores: ["src/db/**"],
     rules: { "no-restricted-imports": ["error", restrictedImports(false)] },
+  },
+  {
+    files: ["src/features/support-access/admin/**/*.{ts,tsx}"],
+    rules: { "no-restricted-imports": ["error", restrictedImports(true, true, false, false)] },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([

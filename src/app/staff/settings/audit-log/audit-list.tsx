@@ -17,9 +17,10 @@ const FIELD_LABEL = /^[A-Za-z]+$/;
 
 function useParts() {
   const t = useTranslations("auditLog");
+  const name = (a: string) => (t.has(`action.${a.replace(/\./g, "_")}`) ? t(`action.${a.replace(/\./g, "_")}`) : a);
   return {
     t,
-    action: (a: string) => (t.has(`action.${a.replace(/\./g, "_")}`) ? t(`action.${a.replace(/\./g, "_")}`) : a),
+    action: (r: AuditLogRow) => (r.supportView ? t("supportScreen", { action: name(r.action), screen: t(`supportView.${r.supportView}`) }) : name(r.action)),
     record: (r: AuditLogRow) => {
       const type = t.has(`entity.${r.entityType}`) ? t(`entity.${r.entityType}`) : r.entityType;
       return r.entityId ? { type, id: r.entityId.length > 8 ? r.entityId.slice(0, 8) : r.entityId } : { type, id: null };
@@ -33,7 +34,7 @@ function Actor({ row }: { row: AuditLogRow }) {
   if (a.type === "user") return <span data-testid="audit-actor">{a.name ?? t("actor.deletedUser")}</span>;
   return (
     <Badge variant={a.type === "platform" ? "warning" : "outline"} data-testid="audit-actor" data-actor={a.type}>
-      {t(`actor.${a.type}`)}
+      {a.type === "platform" && a.supportCode ? t("actor.platformCode", { code: a.supportCode }) : t(`actor.${a.type}`)}
     </Badge>
   );
 }
@@ -117,7 +118,7 @@ export function AuditTable({ rows, view }: { rows: AuditLogRow[]; view: AuditLis
                   <Actor row={r} />
                 </TableCell>
                 <TableCell className="align-top whitespace-normal">
-                  <span className="break-words">{action(r.action)}</span>
+                  <span className="break-words">{action(r)}</span>
                   <Changes row={r} view={view} />
                 </TableCell>
                 <TableCell className="align-top whitespace-normal">
@@ -143,7 +144,7 @@ export function AuditCards({ rows, view }: { rows: AuditLogRow[]; view: AuditLis
         return (
           <li key={r.id} className="flex flex-col gap-2 rounded-lg border p-4" data-testid="audit-card" data-action={r.action}>
             <header className="min-w-0">
-              <p className="font-medium break-words">{action(r.action)}</p>
+              <p className="font-medium break-words">{action(r)}</p>
               <p className="text-sm text-muted-foreground tabular-nums">{formatDateTime(r.occurredAt, view.timeZone)}</p>
             </header>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">

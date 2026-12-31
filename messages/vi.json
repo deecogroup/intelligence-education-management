@@ -125,6 +125,7 @@
         "messageSettings": "Mẫu tin nhắn",
         "reportsPromotions": "Ưu đãi và giới thiệu",
         "ownerApprovals": "Cần duyệt",
+        "supportAccess": "Truy cập hỗ trợ",
         "absenceReview": "Báo vắng cần xử lý"
       }
     },
@@ -1247,6 +1248,10 @@
       "session_cancelled": "Buổi học này đã hủy nên không có báo cáo buổi học.",
       "due_before_session": "Hạn nộp không được trước ngày học ({date})."
     },
+    "lesson_summary": {
+      "unavailable": "Chưa viết được tóm tắt. Bạn vẫn có thể tự viết nhận xét và lưu báo cáo.",
+      "off": "Trung tâm đã tắt tính năng viết tóm tắt. Vui lòng tự viết nhận xét."
+    },
     "payment_schedule": {
       "empty": "Lịch đóng học phí cần ít nhất một đợt đóng.",
       "too_many": "Lịch đóng học phí chỉ được có tối đa {max} đợt đóng.",
@@ -1523,6 +1528,9 @@
       "other_branch_rows": "Hồ sơ này còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn) nên chưa gộp được. Vui lòng nhờ chủ trung tâm gộp.",
       "phone_required": "Vui lòng chọn số điện thoại giữ lại.",
       "record_merged": "Hồ sơ này đã được gộp vào hồ sơ khác. Vui lòng mở hồ sơ còn lại."
+    },
+    "support_access": {
+      "not_possible": "Yêu cầu này đã thay đổi hoặc đã hết hạn nên không thực hiện được. Vui lòng xem lại trạng thái mới nhất."
     }
   },
   "messageTemplates": {
@@ -3480,6 +3488,16 @@
     "removeMaterial": "Xóa tài liệu {label}",
     "teacherNote": "Nhận xét của giáo viên (không bắt buộc)",
     "teacherNoteHint": "Phụ huynh cả lớp sẽ đọc được nhận xét này. Không ghi thông tin riêng của từng học viên.",
+    "summary": {
+      "write": "Viết tóm tắt",
+      "writing": "Đang viết tóm tắt…",
+      "draftLabel": "Bản tóm tắt gợi ý",
+      "hint": "Bản này do máy viết từ nội dung bạn đã nhập. Vui lòng đọc và sửa trước khi dùng.",
+      "accept": "Dùng bản này",
+      "discard": "Bỏ bản này",
+      "namesRemoved": "Tên học viên trong nội dung đã được thay bằng \"học viên\". Vui lòng đọc lại bản tóm tắt.",
+      "topicRequired": "Vui lòng nhập chủ đề bài học trước khi viết tóm tắt."
+    },
     "save": "Lưu báo cáo",
     "saving": "Đang lưu…",
     "retry": "Thử lại",
@@ -8948,7 +8966,10 @@
         "class_under_minimum": "{branch} có lớp chưa đủ sĩ số tối thiểu.",
         "leavers_spike": "Số học viên ngừng học tháng trước của {branch} tăng cao.",
         "approvals_waiting": "Có việc chờ bạn duyệt đã lâu, tính cho toàn trung tâm."
-      }
+      },
+      "supportRequested": "Bộ phận hỗ trợ ({code}) xin truy cập trung tâm trong {minutes} phút. Vui lòng duyệt hoặc từ chối.",
+      "supportOpened": "Bộ phận hỗ trợ ({code}) đã bắt đầu phiên hỗ trợ.",
+      "supportEnded": "Phiên hỗ trợ của {code} đã kết thúc."
     },
     "note": "Ghi chú: {note}",
     "openWaitingList": "Xem danh sách chờ",
@@ -8957,7 +8978,8 @@
     "openDiscountApprovals": "Xem đề xuất",
     "alertCleared": "Cảnh báo này đã hết.",
     "alertSince": "Từ {date}",
-    "openOwnerAlert": "Xem cảnh báo"
+    "openOwnerAlert": "Xem cảnh báo",
+    "openSupport": "Xem yêu cầu"
   },
   "dataExport": {
     "title": "Xuất dữ liệu",
@@ -9077,7 +9099,8 @@
       "platform": "Bộ phận hỗ trợ",
       "anonymous": "Người chưa đăng nhập",
       "portal": "Phụ huynh / học sinh",
-      "deletedUser": "Tài khoản đã xóa"
+      "deletedUser": "Tài khoản đã xóa",
+      "platformCode": "Bộ phận hỗ trợ ({code})"
     },
     "noBranch": "Toàn trung tâm",
     "changes": {
@@ -9411,6 +9434,12 @@
       "inbound_message": "Tin nhắn phụ huynh gửi đến",
       "absence_conversation": "Trao đổi báo vắng với phụ huynh",
       "support_access": "Truy cập hỗ trợ"
+    },
+    "supportScreen": "{action}: {screen}",
+    "supportView": {
+      "overview": "Tổng quan",
+      "delivery": "Gửi tin nhắn",
+      "imports": "Nhập từ Excel"
     }
   },
   "assessments": {
@@ -11431,5 +11460,283 @@
       "title": "Chưa liên kết được",
       "body": "Trung tâm chưa kết nối Zalo. Vui lòng liên hệ trung tâm."
     }
+  },
+  "supportAdmin": {
+    "title": "Trang hỗ trợ",
+    "signOut": "Đăng xuất",
+    "signIn": {
+      "title": "Đăng nhập trang hỗ trợ",
+      "intro": "Dành cho nhân viên hỗ trợ của nền tảng. Nhân viên trung tâm đăng nhập tại địa chỉ riêng của trung tâm.",
+      "email": "Email",
+      "password": "Mật khẩu",
+      "code": "Mã xác nhận",
+      "codeHint": "6 chữ số trong ứng dụng tạo mã trên điện thoại.",
+      "submit": "Đăng nhập",
+      "submitting": "Đang đăng nhập…",
+      "error": "Email, mật khẩu hoặc mã xác nhận không đúng. Vui lòng thử lại.",
+      "locked": "Có quá nhiều lần thử đăng nhập. Vui lòng đợi 15 phút rồi thử lại. Nếu vẫn không được, liên hệ người vận hành hệ thống.",
+      "noReset": "Quên mật khẩu hoặc mất điện thoại: liên hệ người vận hành hệ thống. Không có đặt lại qua email."
+    },
+    "setup": {
+      "title": "Thiết lập tài khoản hỗ trợ",
+      "intro": "Liên kết này dùng một lần và hết hạn sau 30 phút.",
+      "step1": "Bước 1: Đặt mật khẩu",
+      "password": "Mật khẩu mới",
+      "passwordHint": "Từ 14 đến 128 ký tự.",
+      "step2": "Bước 2: Thêm vào ứng dụng tạo mã",
+      "step2Hint": "Mở ứng dụng tạo mã trên điện thoại, chọn thêm tài khoản rồi nhập khóa thiết lập dưới đây.",
+      "key": "Khóa thiết lập",
+      "open": "Mở bằng ứng dụng tạo mã",
+      "code": "Mã xác nhận",
+      "codeHint": "Nhập 6 chữ số ứng dụng đang hiện để hoàn tất.",
+      "submit": "Kích hoạt tài khoản",
+      "submitting": "Đang kích hoạt…",
+      "codeError": "Mã xác nhận không đúng. Vui lòng nhập mã mới nhất trong ứng dụng.",
+      "expiredTitle": "Liên kết không còn dùng được",
+      "expiredBody": "Liên kết đã hết hạn hoặc đã được dùng. Liên hệ người vận hành hệ thống để nhận liên kết mới."
+    },
+    "home": {
+      "title": "Yêu cầu truy cập",
+      "approvalRule": "Bộ phận hỗ trợ chỉ xem được dữ liệu sau khi chủ trung tâm duyệt. Mỗi phiên cần một yêu cầu riêng, không gia hạn được.",
+      "find": "Tìm trung tâm",
+      "address": "Địa chỉ riêng",
+      "findHint": "Nhập đúng địa chỉ riêng của trung tâm. Không có danh sách tất cả trung tâm.",
+      "search": "Tìm",
+      "searching": "Đang tìm…",
+      "notFound": "Không tìm thấy trung tâm đang hoạt động với địa chỉ này.",
+      "active": "Đang hoạt động",
+      "request": "Gửi yêu cầu truy cập",
+      "mine": "Yêu cầu của tôi",
+      "none": "Chưa có yêu cầu nào.",
+      "withdraw": "Rút yêu cầu",
+      "open": "Mở phiên",
+      "resume": "Vào phiên",
+      "detail": "Xem chi tiết"
+    },
+    "form": {
+      "title": "Yêu cầu truy cập",
+      "reason": "Lý do",
+      "text": "Mô tả việc cần hỗ trợ",
+      "textHint": "Từ 10 đến 500 ký tự. Chủ trung tâm đọc được. Không ghi tên, số điện thoại hay thông tin của bất kỳ ai.",
+      "length": "Thời lượng",
+      "submit": "Gửi yêu cầu",
+      "submitting": "Đang gửi…",
+      "cancel": "Hủy",
+      "textError": "Mô tả phải có từ 10 đến 500 ký tự.",
+      "summary": "Chưa gửi được. Vui lòng sửa ô báo lỗi.",
+      "lapse": "Chủ trung tâm duyệt từng phiên. Nếu chủ trung tâm không trả lời trong 24 giờ, yêu cầu hết hạn.",
+      "alreadyOpen": "Bạn đang có một yêu cầu hoặc phiên chưa kết thúc với trung tâm này.",
+      "tooMany": "Trung tâm này đã nhận đủ số yêu cầu trong 24 giờ. Vui lòng thử lại sau.",
+      "notActive": "Trung tâm không còn hoạt động nên chưa gửi được yêu cầu.",
+      "invalid": "Thông tin chưa hợp lệ. Vui lòng tải lại trang rồi thử lại."
+    },
+    "openVisit": {
+      "title": "Mở phiên hỗ trợ",
+      "approvedAt": "Chủ trung tâm đã duyệt lúc {time}.",
+      "approved": "Đã duyệt",
+      "sees": "Bạn sẽ xem được",
+      "noPersonalData": "Chỉ xem số liệu và trạng thái. Không có tên, số điện thoại, hồ sơ học viên hay số tiền. Không sửa được gì.",
+      "logged": "Sẽ ghi vào nhật ký thao tác của trung tâm",
+      "loggedTimes": "Giờ mở và giờ kết thúc phiên",
+      "loggedViews": "Mỗi lần mở một màn hình",
+      "loggedCode": "Mã nhân viên hỗ trợ {code}",
+      "code": "Mã xác nhận",
+      "codeHint": "Nhập mã mới trong ứng dụng tạo mã. Mã đã dùng để đăng nhập không dùng lại được.",
+      "clock": "Đồng hồ {n} phút chạy từ khi bấm Mở phiên. Không gia hạn được.",
+      "submit": "Mở phiên",
+      "submitting": "Đang mở…",
+      "cancel": "Hủy",
+      "codeError": "Mã xác nhận không đúng hoặc đã được dùng. Vui lòng nhập mã mới.",
+      "tooMany": "Có quá nhiều lần nhập mã. Vui lòng đợi 15 phút rồi thử lại.",
+      "notActive": "Trung tâm không còn hoạt động nên không mở được phiên.",
+      "otherVisit": "Bạn đang có một phiên ở trung tâm khác. Kết thúc phiên đó trước."
+    },
+    "visit": {
+      "banner": "Phiên hỗ trợ: chỉ xem",
+      "left": "Còn {time}",
+      "until": "Kết thúc lúc {time}",
+      "end": "Kết thúc phiên",
+      "tabsLabel": "Màn hình trong phiên hỗ trợ",
+      "note": "Chỉ xem số liệu và trạng thái. Không có tên, số điện thoại, hồ sơ học viên hay số tiền. Không sửa được gì. Mỗi lần mở màn hình đều được ghi vào nhật ký của trung tâm.",
+      "unavailableTitle": "Không xem được lúc này",
+      "unavailableBody": "Trung tâm đang tạm ngừng hoạt động. Bạn có thể kết thúc phiên."
+    },
+    "overview": {
+      "info": "Thông tin trung tâm",
+      "name": "Tên trung tâm",
+      "address": "Địa chỉ riêng",
+      "status": "Trạng thái",
+      "active": "Đang hoạt động",
+      "zone": "Múi giờ",
+      "branches": "Chi nhánh",
+      "code": "Mã",
+      "branch": "Chi nhánh",
+      "branchClosed": "Đã đóng",
+      "classes": "Số lớp theo trạng thái",
+      "classCount": "Số lớp",
+      "staff": "Tài khoản nhân viên",
+      "role": "Vai trò",
+      "students": "Số học viên hoạt động trong tháng",
+      "empty": "Chưa có dữ liệu."
+    },
+    "delivery": {
+      "title": "Gửi tin nhắn, 7 ngày qua",
+      "oldest": "Tin đang chờ lâu nhất",
+      "noneWaiting": "Không có tin đang chờ",
+      "duration": "{hours} giờ {minutes} phút",
+      "family": "Tin gửi gia đình",
+      "staff": "Tin gửi nhân viên",
+      "type": "Loại tin",
+      "status": "Trạng thái",
+      "errorCode": "Mã lỗi",
+      "count": "Số tin",
+      "note": "Không có người nhận, số điện thoại, nội dung hay chi phí.",
+      "empty": "Không có tin nào trong 7 ngày qua.",
+      "staffType": {
+        "staff_invitation": "Lời mời nhân viên",
+        "password_reset": "Đặt lại mật khẩu",
+        "data_export_ready": "Dữ liệu xuất đã sẵn sàng",
+        "owner_weekly_summary": "Báo cáo tuần"
+      }
+    },
+    "imports": {
+      "title": "Nhập từ Excel, 30 ngày qua",
+      "kind": "Loại dữ liệu",
+      "branch": "Chi nhánh",
+      "status": "Trạng thái",
+      "started": "Bắt đầu",
+      "finished": "Kết thúc",
+      "rows": "Số dòng",
+      "note": "Không có tên file, nội dung dòng, file lỗi hay người thực hiện. Lần nhập lịch sử thanh toán không hiện ở đây.",
+      "empty": "Không có lần nhập nào trong 30 ngày qua.",
+      "state": {
+        "mapping": "Đang ghép cột",
+        "validated": "Đã kiểm tra",
+        "committed": "Đã nhập",
+        "undone": "Đã hoàn tác",
+        "failed": "Không thành công",
+        "cancelled": "Đã hủy"
+      }
+    },
+    "closed": {
+      "back": "Về danh sách yêu cầu",
+      "ended": {
+        "title": "Phiên hỗ trợ đã kết thúc",
+        "body": "Phiên kết thúc lúc {time}. Cần xem tiếp thì gửi yêu cầu mới để chủ trung tâm duyệt."
+      },
+      "byOwner": {
+        "title": "Chủ trung tâm đã kết thúc phiên",
+        "body": "Bạn không còn xem được dữ liệu của trung tâm này. Cần xem tiếp thì gửi yêu cầu mới."
+      },
+      "expired": {
+        "title": "Phiên đã hết giờ",
+        "body": "Hết {n} phút lúc {time}. Phiên không gia hạn được. Gửi yêu cầu mới nếu còn cần."
+      },
+      "neverOpened": {
+        "title": "Yêu cầu đã hết hạn",
+        "body": "Chủ trung tâm đã duyệt nhưng phiên không được mở trong 24 giờ. Gửi yêu cầu mới nếu còn cần."
+      },
+      "lapsed": {
+        "title": "Yêu cầu đã hết hạn",
+        "body": "Chủ trung tâm chưa trả lời trong 24 giờ. Gửi yêu cầu mới nếu còn cần."
+      },
+      "declined": {
+        "title": "Yêu cầu bị từ chối",
+        "body": "Chủ trung tâm đã từ chối yêu cầu. Liên hệ trung tâm qua kênh hỗ trợ trước khi gửi lại."
+      },
+      "withdrawn": {
+        "title": "Yêu cầu đã rút",
+        "body": "Yêu cầu này đã được rút. Gửi yêu cầu mới nếu còn cần."
+      },
+      "cancelled": {
+        "title": "Chủ trung tâm đã hủy duyệt",
+        "body": "Phiên chưa được mở và không mở được nữa. Liên hệ trung tâm trước khi gửi lại."
+      },
+      "requested": {
+        "title": "Đang chờ chủ trung tâm duyệt",
+        "body": "Yêu cầu hết hạn lúc {time} nếu chưa được duyệt và mở phiên."
+      },
+      "approved": {
+        "title": "Yêu cầu đã được duyệt",
+        "body": "Mở phiên trước {time}."
+      },
+      "open": {
+        "title": "Phiên đang mở",
+        "body": "Phiên tự kết thúc lúc {time}."
+      }
+    }
+  },
+  "supportAccess": {
+    "title": "Truy cập hỗ trợ",
+    "intro": "Khi bạn cần trợ giúp, nhân viên hỗ trợ của nền tảng có thể xin xem một phần thông tin của trung tâm. Bộ phận hỗ trợ chỉ xem được dữ liệu sau khi chủ trung tâm duyệt. Mỗi phiên cần một yêu cầu riêng, không gia hạn được.",
+    "requestTitle": "Yêu cầu truy cập",
+    "who": "Người yêu cầu",
+    "whoValue": "Bộ phận hỗ trợ, mã {code}",
+    "reasonLabel": "Lý do",
+    "description": "Mô tả",
+    "asked": "Gửi lúc",
+    "length": "Thời lượng",
+    "minutes": "{n} phút",
+    "lapses": "Hết hạn lúc",
+    "codeHint": "Trung tâm thấy mã nhân viên hỗ trợ, không thấy họ tên. Khi cần, nền tảng cho biết đó là ai.",
+    "sees": "Bộ phận hỗ trợ sẽ xem được",
+    "notSees": "Không xem được",
+    "visible": {
+      "overview": "Tổng quan trung tâm: chi nhánh, số lớp theo trạng thái, số tài khoản nhân viên theo vai trò, số học viên hoạt động",
+      "delivery": "Gửi tin nhắn 7 ngày qua: số tin theo loại, trạng thái và mã lỗi",
+      "imports": "Nhập từ Excel 30 ngày qua: loại dữ liệu, chi nhánh, trạng thái, thời gian, số dòng"
+    },
+    "hidden": {
+      "people": "Họ tên, số điện thoại, email, địa chỉ của bất kỳ ai",
+      "records": "Hồ sơ học viên, phụ huynh, giáo viên, điểm danh, nhận xét buổi học",
+      "money": "Học phí, thanh toán, lương, hoa hồng và mọi số tiền",
+      "content": "Nội dung tin nhắn, ghi chú, tên file, xuất và tải dữ liệu"
+    },
+    "approve": "Duyệt",
+    "decline": "Từ chối",
+    "approveNote": "Đồng hồ chỉ bắt đầu khi nhân viên hỗ trợ mở phiên. Bạn có thể hủy duyệt trước khi phiên mở, hoặc kết thúc phiên đang mở bất cứ lúc nào.",
+    "approvedToast": "Đã duyệt yêu cầu truy cập.",
+    "declinedToast": "Đã từ chối yêu cầu truy cập.",
+    "approvedState": "Đã duyệt, chưa mở phiên",
+    "openNow": "Đang có phiên hỗ trợ",
+    "opened": "Mở lúc",
+    "ends": "Tự kết thúc lúc",
+    "screens": "Màn hình đã xem",
+    "noScreens": "Chưa xem màn hình nào",
+    "endNow": "Kết thúc ngay",
+    "endTitle": "Kết thúc phiên hỗ trợ ngay?",
+    "endBody": "Nhân viên hỗ trợ {code} sẽ không xem được thêm gì. Muốn xem lại phải xin bạn duyệt một yêu cầu mới.",
+    "endedToast": "Đã kết thúc phiên hỗ trợ.",
+    "cancelApproval": "Hủy duyệt",
+    "cancelledToast": "Đã hủy duyệt yêu cầu truy cập.",
+    "keep": "Hủy",
+    "history": "Lịch sử",
+    "code": "Mã hỗ trợ",
+    "stateLabel": "Trạng thái",
+    "state": {
+      "requestedByYou": "Chờ bạn duyệt",
+      "requested": "Chờ duyệt",
+      "approved": "Đã duyệt",
+      "declined": "Đã từ chối",
+      "lapsed": "Yêu cầu hết hạn",
+      "withdrawn": "Đã rút",
+      "approval_cancelled": "Đã hủy duyệt",
+      "open": "Đang có phiên hỗ trợ",
+      "ended": "Đã kết thúc",
+      "expired": "Đã kết thúc"
+    },
+    "reason": {
+      "delivery": "Kiểm tra gửi tin nhắn",
+      "import": "Kiểm tra nhập từ Excel",
+      "setup": "Hỗ trợ thiết lập trung tâm",
+      "other": "Việc khác"
+    },
+    "view": {
+      "overview": "Tổng quan",
+      "delivery": "Gửi tin nhắn",
+      "imports": "Nhập từ Excel"
+    },
+    "emptyTitle": "Chưa có yêu cầu truy cập nào",
+    "emptyBody": "Khi bộ phận hỗ trợ xin xem thông tin của trung tâm, yêu cầu sẽ hiện ở đây để bạn duyệt."
   }
 }

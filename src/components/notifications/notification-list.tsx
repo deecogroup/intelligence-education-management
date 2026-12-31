@@ -21,7 +21,7 @@ function target(role: StaffRole, leave: NonNullable<NotificationItem["leave"]>):
   return `/staff/leave/${leave.leaveRequestId}`;
 }
 
-export function NotificationList({ items, role, timeZone, moreHref }: { items: NotificationItem[]; role: StaffRole; timeZone: string; moreHref: string | null }) {
+export function NotificationList({ items, role, timeZone, moreHref, supportAccess = false }: { items: NotificationItem[]; role: StaffRole; timeZone: string; moreHref: string | null; supportAccess?: boolean }) {
   const t = useTranslations("notifications");
   const day = (iso: string) => formatDate(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso)));
   if (items.length === 0) return <EmptyState icon={<BellIcon aria-hidden />} title={t("emptyTitle")} description={t("emptyBody")} />;
@@ -34,7 +34,9 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
               <CardContent className="flex flex-col gap-2 p-3 md:p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="min-w-0 break-words text-sm" data-testid="notification-text">
-                    {n.ownerAlert
+                    {n.support
+                      ? t(`kind.${SUPPORT_KEY[n.kind as keyof typeof SUPPORT_KEY]}`, { code: n.support.supportCode, minutes: n.support.minutes })
+                      : n.ownerAlert
                       ? t(`kind.ownerAlert.${n.ownerAlert.kind}`, { branch: n.ownerAlert.branchName ?? "" })
                       : n.discount
                       ? t(`kind.${DISCOUNT_KEY[n.kind as keyof typeof DISCOUNT_KEY]}`, {
@@ -113,6 +115,13 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                       </Link>
                     </Button>
                   )}
+                  {n.support && supportAccess && (
+                    <Button asChild variant="outline" size="sm" className="max-md:h-touch">
+                      <Link href="/staff/settings/support-access" data-testid="notification-open">
+                        {t("openSupport")}
+                      </Link>
+                    </Button>
+                  )}
                   {n.waitingList && (
                     <Button asChild variant="outline" size="sm" className="max-md:h-touch">
                       <Link href={`/staff/classes/${n.waitingList.classId}?tab=waiting`} data-testid="notification-open">
@@ -135,6 +144,7 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
   );
 }
 
+const SUPPORT_KEY = { "support.requested": "supportRequested", "support.opened": "supportOpened", "support.ended": "supportEnded" } as const;
 // discount_request.* (#147, migration 0151) is rendered from `discount`.
 const DISCOUNT_KEY = { "discount_request.proposed": "discountProposed", "discount_request.approved": "discountApproved", "discount_request.declined": "discountDeclined", "discount_request.closed": "discountClosed" } as const;
 const KIND_KEY = { "leave.requested": "requested", "leave.withdrawn": "withdrawn", "leave.approved": "approved", "leave.declined": "declined" } as const;

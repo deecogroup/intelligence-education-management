@@ -9,7 +9,7 @@
 --             sees no tenant rows without app.tenant_id set.
 -- iem_app   : the role the web app connects as. Only DML grants given by migrations.
 --             NOSUPERUSER, NOBYPASSRLS, cannot create objects.
--- iem_support : platform support access (ADR 0027). No table rights; nothing connects as it yet.
+-- iem_support : platform support access (ADR 0027). No table rights; only the admin host connects as it.
 --             Without support_password a new role cannot log in, and an existing role keeps its
 --             password and login setting.
 --

@@ -233,6 +233,9 @@ export const ERROR_CODES = [
   "lesson_report.carry_over_required",
   "lesson_report.session_cancelled",
   "lesson_report.due_before_session",
+  // AI lesson summary (#138, ADR 0031)
+  "lesson_summary.unavailable",
+  "lesson_summary.off",
   // Payment schedule of an enrolment (#83)
   "payment_schedule.empty",
   "payment_schedule.too_many",
@@ -483,6 +486,7 @@ export const ERROR_CODES = [
   "data_export.in_progress",
   "data_export.not_ready",
   "data_export.expired",
+  "support_access.not_possible",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -492,6 +496,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "data_export.in_progress": 409,
   "data_export.not_ready": 409,
   "data_export.expired": 409,
+  "support_access.not_possible": 409,
   "auth.unauthenticated": 401,
   "auth.forbidden": 403,
   not_found: 404,
@@ -692,6 +697,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "lesson_report.carry_over_required": 422,
   "lesson_report.session_cancelled": 409,
   "lesson_report.due_before_session": 422,
+  "lesson_summary.unavailable": 503,
+  "lesson_summary.off": 409,
   "payment_schedule.empty": 422,
   "payment_schedule.too_many": 422,
   "payment_schedule.invalid_date": 422,
