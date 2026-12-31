@@ -5186,3 +5186,41 @@ export async function freshSupportCodeStep(adminId: string): Promise<void> {
     await q`update platform_admin_credential set last_totp_step = 0 where platform_admin_id = ${adminId}`;
   });
 }
+
+/**
+ * For the leak test of the support screens (#185, ADR 0027 §11 test 6): what a center keeps about people, money and
+ * files, which no screen of the admin host may show. Read as the center's owner.
+ */
+export async function centerPrivateValues(t: SeedCenter): Promise<{ texts: string[]; amounts: number[] }> {
+  return asOwner(t, async (tx) => {
+    const column = async (table: string, name: string) =>
+      ((await tx.execute(sql.raw(`select distinct ${name}::text as v from ${table} where ${name} is not null`))) as unknown as { v: string }[]).map((r) => r.v);
+    const texts: string[] = [];
+    for (const [table, name] of [
+      ["app_user", "full_name"], ["app_user", "email"], ["student", "full_name"], ["student", "phone"], ["student", "school"],
+      ["guardian", "full_name"], ["guardian", "phone"], ["guardian", "email"], ["teacher", "full_name"], ["lead", "note"],
+      ["branch", "address"], ["course", "name"], ["import_job", "file_name"], ["import_job", "file_key"],
+      ["message", "rendered_text"], ["message", "recipient_phone_masked"],
+    ] as const) {
+      texts.push(...(await column(table, name)).filter((v) => v.trim().length > 3));
+    }
+    const amounts = [...(await column("payment", "amount_vnd")), ...(await column("enrolment_price", "agreed_price_vnd"))];
+    return { texts, amounts: amounts.map(Number).filter((n) => Math.abs(n) >= 100_000) };
+  });
+}
+
+export const SUPPORT_IMPORT_MARKS = { file: "fake-danh-sach-bimat.xlsx", header: "Cột bí mật fake", rows: 4242 };
+
+/** One import with a marked file name and header, so the support screens have something to leave out. Returns its remover. */
+export async function insertMarkedImport(t: SeedCenter): Promise<() => Promise<void>> {
+  const id = randomUUID();
+  const { file, header, rows } = SUPPORT_IMPORT_MARKS;
+  await asOwner(t, (tx) =>
+    tx.execute(sql`insert into import_job (id, tenant_id, branch_id, created_by, kind, file_key, file_name, headers, total_rows)
+      values (${id}, app_current_tenant_id(), ${t.branches[0]!.id}, ${seedUser(t, "owner").id}, 'students', ${`imports/${id}/${file}`},
+              ${file}, ARRAY[${header}], ${rows})`),
+  );
+  return async () => {
+    await asOwner(t, (tx) => tx.execute(sql`delete from import_job where id = ${id}`));
+  };
+}

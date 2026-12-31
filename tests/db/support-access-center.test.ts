@@ -10,7 +10,7 @@ import { listAuditLog } from "@/features/audit-log/service";
 import { listMyNotifications } from "@/features/notifications/service";
 import { cancelSupportApproval, decideSupportAccess, endSupportAccess, listSupportAccess } from "@/features/support-access/center/service";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
-import { A, age, B, cleanUp, connect, createAdmin, NO_SUPPORT_LOGIN, open, request, signIn, viewOpen, type Admin } from "./support-access-helpers";
+import { A, age, B, cleanUp, connect, createAdmin, maintenance, NO_SUPPORT_LOGIN, open, request, signIn, viewOpen, type Admin } from "./support-access-helpers";
 import { dbTestEnv } from "./load-env";
 
 const ctxOf = (t: typeof A, role: StaffRole = "owner") => {
@@ -34,6 +34,8 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support access, the center owner's s
   });
   afterAll(async () => {
     await cleanUp(c.owner);
+    // Reading the log writes an entry of its own (committed here): left behind, it breaks audit-log-service's count.
+    await maintenance(c.owner, (q) => q`delete from audit_log where tenant_id = ${A.id} and action = 'audit_log.viewed' and data->>'from' = '2000-01-01'`);
     await database.close();
     await Promise.all(Object.values(c).map((s) => s.end({ timeout: 5 })));
   });

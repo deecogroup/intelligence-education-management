@@ -7,7 +7,10 @@ import postgres from "postgres";
 import { createAccount } from "../../scripts/admin-account-lib.mts";
 import { base32Decode, totpCode, totpStep } from "../../src/lib/auth/admin/totp";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { ageSupportAccess, deleteSupportFixtures, freshSupportCodeStep, SEED, seedUser, supportAdminId, supportViewCount } from "./db";
+import {
+  ageSupportAccess, centerPrivateValues, deleteSupportFixtures, freshSupportCodeStep, insertMarkedImport, SEED, seedUser,
+  SUPPORT_IMPORT_MARKS, supportAdminId, supportViewCount,
+} from "./db";
 import { signIn } from "./sign-in";
 
 test.skip(!process.env.CI && !process.env.DATABASE_SUPPORT_URL, "needs DATABASE_SUPPORT_URL (see .env.example)");
@@ -18,9 +21,11 @@ const SHOTS = process.env.SHOTS_DIR;
 const randomIp = () => `198.18.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
 
 type Support = { page: Page; code: string; adminId: string; key: string };
-let cleanup: { seed: typeof SEED.A; adminId: string } | null = null;
+let cleanup: { seed: typeof SEED.A; adminIds: string[]; removeImport?: () => Promise<void> } | null = null;
 test.afterAll(async () => {
-  if (cleanup) await deleteSupportFixtures(cleanup.seed, cleanup.adminId);
+  if (!cleanup) return;
+  for (const adminId of cleanup.adminIds) await deleteSupportFixtures(cleanup.seed, adminId);
+  await cleanup.removeImport?.();
 });
 
 async function codeFor(key: string, offset = 0) {
@@ -71,7 +76,22 @@ test("find, ask, withdraw, approve, open, read, End now, End visit, time up and 
   const seed = phone ? SEED.A : SEED.B;
   const support = await supportPerson(browser, baseURL, info.project.use.viewport!);
   const { page } = support;
-  cleanup = { seed, adminId: support.adminId };
+  cleanup = { seed, adminIds: [support.adminId] };
+  cleanup.removeImport = await insertMarkedImport(seed);
+  // What no screen of the admin host may carry: in the page as sent, the React payload included (ADR 0027 §11 test 6).
+  const hidden = await centerPrivateValues(seed);
+  expect(hidden.texts.length).toBeGreaterThan(20);
+  expect(hidden.amounts.length).toBeGreaterThan(0);
+  const expectNothingPrivate = async (screen: string) => {
+    await expect(page.locator("h1:visible").first()).toBeVisible();
+    const sent = await page.content();
+    const [cookie] = await page.context().cookies(centerUrl(baseURL, "admin", "/"));
+    const secrets = [...hidden.texts, SUPPORT_IMPORT_MARKS.file, SUPPORT_IMPORT_MARKS.header, PASSWORD, support.key, cookie!.value];
+    expect(secrets.filter((v) => sent.includes(v)), screen).toEqual([]);
+    const shown = await page.locator("body").innerText();
+    const money = hidden.amounts.flatMap((n) => [String(n), n.toLocaleString("vi-VN"), n.toLocaleString("en-US")]);
+    expect(money.filter((v) => new RegExp(`(?<![\\d.,])${v.replace(/\./g, "\\.")}(?![\\d.,])`).test(shown)), `${screen}: amounts`).toEqual([]);
+  };
   const admin = (path: string) => centerUrl(baseURL, "admin", path);
   const requests = () => page.locator('[data-testid="my-request"]:visible');
 
@@ -150,21 +170,38 @@ test("find, ask, withdraw, approve, open, read, End now, End visit, time up and 
   const id = await findAndAsk("Trung tâm mẫu báo tin nhắn chưa đến phụ huynh.", true);
   await shot(page, requests().first(), "home");
   await approve();
+  await expectNothingPrivate("home with an approved request");
   await open(id, true);
   await expect(page.getByRole("heading", { name: "Tổng quan", level: 1 })).toBeVisible();
   await expect(page.getByTestId("time-left")).toHaveText(/^Còn (30:00|29:\d\d)$/);
   await expect(page.locator("main")).toContainText(center.name);
   await expect(page.locator("main")).not.toContainText(seedUser(seed, "owner").email);
   await shot(page, page.getByText("Số lớp theo trạng thái").first(), "overview");
+  await expectNothingPrivate("overview");
   expect(await supportViewCount(seed, id)).toBe(1);
   const tabs = page.getByRole("navigation", { name: "Màn hình trong phiên hỗ trợ" });
   await tabs.getByRole("link", { name: "Gửi tin nhắn" }).click();
   await expect(page.getByTestId("oldest-waiting")).toBeVisible();
   await shot(page, page.getByTestId("oldest-waiting"), "delivery");
+  await expectNothingPrivate("delivery");
   await tabs.getByRole("link", { name: "Nhập từ Excel" }).click();
   await expect(page.getByRole("heading", { name: "Nhập từ Excel", level: 1 })).toBeVisible();
   await shot(page, page.getByText("Lần nhập lịch sử thanh toán không hiện ở đây.", { exact: false }), "imports");
+  // The marked import is listed by its figures only.
+  await expect(page.locator("main")).toContainText(String(SUPPORT_IMPORT_MARKS.rows));
+  await expectNothingPrivate("imports");
   // One entry per screen shown: no prefetch, no second render.
+  expect(await supportViewCount(seed, id)).toBe(3);
+
+  // Another support person who knows the ids reaches nothing of this visit: every address leads to their own start page.
+  const other = await supportPerson(browser, baseURL, info.project.use.viewport!);
+  cleanup.adminIds.push(other.adminId);
+  for (const path of [`/admin/requests/${id}`, `/admin/visits/${id}`, `/admin/visits/${id}/delivery`, `/admin/visits/${id}/imports`, `/admin/visits/${id}/open`]) {
+    await other.page.goto(admin(path));
+    await expect(other.page, path).toHaveURL(admin("/admin"));
+    await expect(other.page.getByTestId("support-code")).toHaveText(other.code);
+    await expect(other.page.locator('[data-testid="my-request"]')).toHaveCount(0);
+  }
   expect(await supportViewCount(seed, id)).toBe(3);
 
   // The owner ends it; support's next screen is refused.
@@ -178,6 +215,7 @@ test("find, ask, withdraw, approve, open, read, End now, End visit, time up and 
   await expect(page.getByRole("heading", { name: "Chủ trung tâm đã kết thúc phiên" })).toBeVisible();
   await expect(page.getByTestId("visit-banner")).toHaveCount(0);
   await shot(page, page.getByTestId("request-state"), "ended-by-owner");
+  await expectNothingPrivate("ended by the owner");
   expect(await supportViewCount(seed, id)).toBe(3);
   await ageSupportAccess(seed, id, "2 days");
 
@@ -211,6 +249,28 @@ test("find, ask, withdraw, approve, open, read, End now, End visit, time up and 
   await ageSupportAccess(seed, short, "2 days");
 
   const refused = await findAndAsk("Trung tâm mẫu sẽ từ chối yêu cầu này.");
+  // The other person puts this request's id into the form of their own "withdraw" button: nothing happens to it.
+  const theirs = other.page;
+  await theirs.goto(admin("/admin"));
+  await theirs.getByLabel("Địa chỉ riêng").fill(center.label);
+  await theirs.getByRole("button", { name: "Tìm", exact: true }).click();
+  await theirs.getByRole("link", { name: "Gửi yêu cầu truy cập" }).click();
+  await theirs.getByLabel("Mô tả việc cần hỗ trợ").fill("Yêu cầu mẫu của người hỗ trợ khác.");
+  await theirs.getByRole("button", { name: "Gửi yêu cầu" }).click();
+  await expect(theirs).toHaveURL(admin("/admin"));
+  const own = theirs.locator('[data-testid="my-request"]:visible');
+  await expect(own).toHaveCount(1);
+  const ownId = (await own.getAttribute("data-id"))!;
+  await own.locator('input[name="id"]').evaluate((input, value) => ((input as HTMLInputElement).value = value), refused);
+  const posted = theirs.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
+  await own.getByRole("button", { name: "Rút yêu cầu" }).click();
+  await posted;
+  await theirs.reload();
+  await expect(own).toHaveAttribute("data-state", "requested");
+  await page.goto(admin("/admin"));
+  await expect(page.locator(`[data-testid="my-request"][data-id="${refused}"]:visible`)).toHaveAttribute("data-state", "requested");
+  await ageSupportAccess(seed, ownId, "2 days");
+  await theirs.context().close();
   await ownerPage.goto(centerUrl(baseURL, center.label, "/staff/settings/support-access"));
   await ownerPage.locator(`[data-testid="support-request"][data-code="${support.code}"]:visible`).getByRole("button", { name: "Từ chối" }).click();
   await expect(ownerPage.getByText("Đã từ chối yêu cầu truy cập.")).toBeVisible();
