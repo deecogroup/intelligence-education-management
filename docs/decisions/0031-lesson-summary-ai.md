@@ -1,7 +1,7 @@
 # 0031 – AI lesson summary for parents
 
-**Status:** Proposed (architect, 2026-12-30, issue #138; §3 and §8 updated for #692). Builds on ADR `0030` (AI adapter) and `0013` (settings).
-Business questions: `defaults.md` rows 50 and 63.
+**Status:** Proposed (architect, 2026-12-30, issue #138; §3 and §8 updated for #692, §9 added for #699). Builds on ADR `0030` (AI adapter) and `0013` (settings).
+Business questions: `defaults.md` rows 50, 63 and 505.
 
 > **No AI provider is chosen and none is connected.** Only a fake exists, and it cannot start in production.
 > The button therefore does not appear in production until the owner has answered row 63.
@@ -34,7 +34,7 @@ Nothing is stored before the report is saved.
 
 ## Decision
 
-**No migration.** `0195` stays free.
+**No migration for the draft itself.** The label for parents (§9) is migration `0195`.
 
 ### 1. Provider
 
@@ -197,9 +197,61 @@ When row 63 is answered with yes, and before the provider's key exists, one migr
 - **Absence reading (#134, #136)** shares the usage table but not the limit: it runs in the worker as `system`, without a
   login, so it needs a limit per conversation or center, decided with #678.
 
+### 9. The label for parents and students (issue #699 item 5)
+
+The owner decided that parents and students are told when AI helped write a note. Migration
+`0195_lesson_report_ai_assisted` adds `lesson_report.ai_assisted` (`boolean NOT NULL DEFAULT false`).
+
+**Options for the mark**
+
+1. A flag in the audit log only: the portal cannot read it.
+2. A table of drafts and who accepted them: stores texts §6 says we do not store, for one yes or no.
+3. **One column on the report**, next to the note it describes.
+
+**Label:** "Tóm tắt có sự hỗ trợ của AI, giáo viên đã duyệt", under the note, wherever the portal shows the note: the lesson
+page and the attendance list. Same for parents and students. The "lesson report ready" message does not contain the note.
+
+**When the mark is set.** The form sends `aiAssisted: boolean` with the save (`saveLessonReportSchema`, default `false`). It
+is true when a draft was accepted in this form and the note has not been empty since. The server decides what is stored,
+from the locked report (`before`) and the note after trimming:
+
+| Case, first match wins | Stored |
+|---|---|
+| The note to save is empty | `false` |
+| The stored report is already marked | `true`, whatever the form sends |
+| The form sends `true` | `true`, after the check below |
+| Otherwise | `false` |
+
+- **Editing keeps the mark,** however much is changed, and also when the owner or a manager corrects the report. Nobody
+  measures how much of the draft is left. To remove it, save the report with an empty note, then write a new one.
+  This may label a note that was rewritten by hand; that is the safe side.
+- **Check for a new mark:** `FEATURE_LESSON_SUMMARY` is on, and the caller is the session's teacher or substitute with
+  `write` on `lesson_summary` (§5). Flag off: `lesson_summary.off`. Another role: 403 like every refusal. Never save
+  the note and drop the mark silently: the parents would not be told.
+- **The center's setting and the provider are not checked here.** A center can switch AI off between the draft and the save;
+  the text was still written with AI help.
+- **The mark is a change of its own.** `aiAssisted` joins `LESSON_REPORT_AUDIT_FIELDS` and `changedFields()`. Without that,
+  accepting a draft equal to the stored note would count as "nothing changed" and the mark would be lost.
+
+**The database** refuses a mark without a note (`lesson_report_ai_assisted_check`). It does not check the rest: it cannot know
+about the draft. The server trusts the form for the first mark; a changed browser could hide it. Storing drafts to
+prevent that is not worth it (§6).
+
+**Unchanged:** row security, permissions and audit actions. The app may update the column under the same rule as the note.
+The data export contains the column without further work.
+
+**Existing notes** are `false`: the feature was never on.
+
+**Rollback** refuses while a marked note exists, because dropping the column would hide what parents have to be told. To
+stop the feature, switch the flag off. Going back to an older version of the app only: marks stay stored but the label is
+not shown, and emptying a marked note fails there.
+
+**Tests for the build:** each row of the table; a refused `true` (flag off, manager, owner) stores nothing; the same text with a new
+mark is saved; the portal shows the label on both screens for a parent and a student, and not for a note typed by hand.
+
 ## Consequences
 
-- Parents cannot see that AI helped with a note, and we do not store it. If the owner wants a label, that needs a column.
+- Parents and students see that AI helped with a note (§9). We store that it did, not which words it wrote.
 - Accepting replaces the teacher's own words in the form. Until saving, reloading brings back the saved note.
 - **Before a real provider is switched on:** the answer to row 63; the limit per teacher and the usage record per center
   (§8, one migration); a class next to the fake; its key in the

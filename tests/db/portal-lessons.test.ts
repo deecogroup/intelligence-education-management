@@ -356,7 +356,7 @@ describe("app_portal_student_lesson (#95 AC2, AC4, AC5)", () => {
       const [d] = await detail(tx, f.guardianAccount, f.an, f.taught[0]);
       expect(Object.keys(d).sort()).toEqual(
         [
-          "attendance_status", "carry_over", "class_code", "class_id", "class_name", "class_session_id", "course_name",
+          "ai_assisted", "attendance_status", "carry_over", "class_code", "class_id", "class_name", "class_session_id", "course_name",
           "coverage", "covered_content", "ends_at", "exercises", "lesson_sequence_no", "lesson_title", "materials",
           "saved_at", "session_day", "starts_at", "syllabus_lesson_id", "teacher_note", "topic",
         ].sort(),
@@ -372,6 +372,7 @@ describe("app_portal_student_lesson (#95 AC2, AC4, AC5)", () => {
         carry_over: null,
         materials: [{ label: "Tài liệu (mẫu)", url: "https://example.com/tai-lieu" }],
         teacher_note: "Cả lớp học tốt (mẫu)",
+        ai_assisted: false,
         syllabus_lesson_id: lessonId(1),
         lesson_sequence_no: 1,
         lesson_title: lessons[0].title,
@@ -387,6 +388,19 @@ describe("app_portal_student_lesson (#95 AC2, AC4, AC5)", () => {
       const [p] = await detail(tx, f.guardianAccount, f.an, f.taught[1]);
       expect(p).toMatchObject({ attendance_status: "absent", coverage: "partial", carry_over: { grammar: "Thì hiện tại (mẫu)" }, exercises: [] });
       expect(JSON.stringify(p)).not.toContain(NOTE);
+    });
+  });
+
+  it("says that AI helped with the note, to a parent's and a student's account alike, for that report only (#699)", async () => {
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      await setRequestContext(tx, ownerCtx());
+      await tx.execute(sql`update lesson_report set ai_assisted = true where tenant_id = ${A.id} and class_session_id = ${f.taught[1]}`);
+      await setRequestContext(tx, anon());
+      for (const [account, student] of [[f.guardianAccount, f.an], [f.studentAccount, f.dung]]) {
+        expect((await detail(tx, account, student, f.taught[1]))[0]).toMatchObject({ ai_assisted: true });
+        expect((await detail(tx, account, student, f.taught[0]))[0]).toMatchObject({ ai_assisted: false });
+      }
     });
   });
 

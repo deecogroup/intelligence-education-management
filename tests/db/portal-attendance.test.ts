@@ -268,12 +268,13 @@ type AttendanceRow = {
   is_makeup: boolean;
   has_report: boolean;
   teacher_note: string | null;
+  ai_assisted: boolean;
 };
 const history = (tx: Tx, account: string, student: string, limit = 50, before: [string, string | null] | null = null) =>
   rows<AttendanceRow>(
     tx,
     sql`select class_session_id, class_code, class_name, starts_at::text, session_day::text, session_status,
-               attendance_status, is_makeup, has_report, teacher_note
+               attendance_status, is_makeup, has_report, teacher_note, ai_assisted
           from app_portal_student_attendance(${account}, ${student}, ${before?.[0] ?? null}::timestamptz,
                                              ${before?.[1] ?? null}::uuid, ${limit})`,
   );
@@ -331,6 +332,19 @@ describe("app_portal_student_attendance (#133 AC1, AC3)", () => {
       // Binh: on the roster of 2020-01-02 only, not marked.
       const binh = await history(tx, f.guardianAccount, f.binh);
       expect(binh.map((x) => [x.session_day, x.attendance_status])).toEqual([["2020-01-02", null]]);
+    });
+  });
+
+  it("says that AI helped with a note only where the note itself is shown (#699)", async () => {
+    await inRolledBack(async (tx) => {
+      const f = await fixture(tx);
+      const marks = async () => (await history(tx, f.guardianAccount, f.an)).filter((x) => x.ai_assisted).map((x) => x.class_session_id);
+      expect(await marks()).toEqual([]);
+      await setRequestContext(tx, ownerCtx());
+      await tx.execute(sql`update lesson_report set ai_assisted = true where class_session_id in (${f.s["01"]}, ${f.s["x-past"]})`);
+      await setRequestContext(tx, anon());
+      // x-past: a make-up in a class the child is not on, whose note is hidden; so is its mark.
+      expect(await marks()).toEqual([f.s["01"]]);
     });
   });
 

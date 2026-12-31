@@ -4682,6 +4682,8 @@ export const lessonReport = pgTable(
     carryOver: jsonb("carry_over"),
     materials: jsonb("materials").notNull().default(sql`'[]'::jsonb`),
     teacherNote: text("teacher_note"),
+    /** 0195 (#699): AI helped write the stored note; the portal says so. Rule: ADR 0031 §9. */
+    aiAssisted: boolean("ai_assisted").notNull().default(false),
     savedBy: uuid("saved_by"),
     savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
     version: version(),
@@ -4722,6 +4724,10 @@ export const lessonReport = pgTable(
       sql`${t.carryOver} is null or (${t.coverage} = 'partial' and jsonb_typeof(${t.carryOver}) = 'object')`,
     ),
     check("lesson_report_materials_check", sql`jsonb_typeof(${t.materials}) = 'array'`),
+    check(
+      "lesson_report_ai_assisted_check",
+      sql`not ${t.aiAssisted} or btrim(coalesce(${t.teacherNote}, '')) <> ''`,
+    ),
   ],
 );
 

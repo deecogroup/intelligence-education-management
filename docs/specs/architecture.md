@@ -1343,7 +1343,7 @@ Journal: idx 21, tag `0022_student_care`, after `0021_manual_enrolment` (snapsho
 |---|---|---|---|---|
 | `syllabus` (one per course) | B | tenant (every actor of the tenant reads, like `course`) | writes `app_can_manage_course(course_id)`: owner; branch manager for a course offered only at their branches (defaults row 30, #90) | S I D, U on `version`, `updated_at` |
 | `syllabus_lesson` | B | tenant | as `syllabus` (the lesson carries its syllabus's `course_id`, composite key); removed with its syllabus; a lesson referenced by a session or a lesson report cannot be deleted (`23503`) | S I D, U on `sequence_no`, `title`, `vocabulary`, `grammar`, `skills`, `materials`, `planned_exercises`, `extra_content`, `version`, `updated_at` |
-| `lesson_report` (one per session) | B | branch | reads `app_can_read_lesson_report(class_session_id)`: student-records roles, teacher or substitute of the session; **not HR** (defaults row 42, #73 AC5). Inserts and updates `app_can_write_lesson_report(class_session_id)`: owner, branch manager at any time; the effective teacher inside the attendance window (`app_attendance_teacher_may_write`, defaults rows 22, 40). Delete: owner, branch manager | S I D, U on `syllabus_lesson_id`, `coverage`, `topic`, `covered_content`, `carry_over`, `materials`, `teacher_note`, `version`, `updated_at` |
+| `lesson_report` (one per session) | B | branch | reads `app_can_read_lesson_report(class_session_id)`: student-records roles, teacher or substitute of the session; **not HR** (defaults row 42, #73 AC5). Inserts and updates `app_can_write_lesson_report(class_session_id)`: owner, branch manager at any time; the effective teacher inside the attendance window (`app_attendance_teacher_may_write`, defaults rows 22, 40). Delete: owner, branch manager | S I D, U on `syllabus_lesson_id`, `coverage`, `topic`, `covered_content`, `carry_over`, `materials`, `teacher_note`, `ai_assisted` (`0195`), `version`, `updated_at` |
 | `exercise` | B | branch | same read and write helpers as the report (it carries the report's session and branch); delete also by the effective teacher inside the window (#93 "untick"); removed with its report | S I D, U on `sort_order`, `title`, `instructions`, `link`, `due_date`, `version`, `updated_at` |
 | `absence_report` | B | branch | `TO iem_app`: reads `app_can_see_student_records()`; writes `app_can_write_student_records()` (owner, branch manager, sales; the accountant reads only; HR and teachers nothing, #96 AC6) | S I D, U on `from_date`, `to_date`, `class_session_id`, `reason`, `status`, `version`, `updated_at` |
 
@@ -8365,6 +8365,22 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: lesson notes written with AI help (issue #699, `drizzle/0195_lesson_report_ai_assisted.sql`, ADR `0031` §9)
+
+Journal idx 159, tag `0195_lesson_report_ai_assisted` (`when` 1800560000000, after `0194_support_access`, idx 158); snapshot
+`0195_snapshot.json` chained after `0194_snapshot.json`. Owner: B.
+
+- **Column** `lesson_report.ai_assisted boolean NOT NULL DEFAULT false`: AI helped write the stored `teacher_note`. Check
+  `lesson_report_ai_assisted_check`: never true without a note. Column grant `UPDATE` for `iem_app`; policies unchanged.
+- **Who sets it:** the save of the lesson report only, by the rule in ADR `0031` §9.
+- **Portal:** `app_portal_student_lesson` and `app_portal_student_attendance` return `ai_assisted boolean` as their last
+  column (dropped and created again; otherwise verbatim from `0031` and `0086`). In the attendance list it is false where the
+  note is hidden from the family.
+- **Rollback** refuses while a marked note exists; otherwise drops the column and restores both functions. In tests
+  `ROLLBACK_0195` / `REAPPLY_0195` (`tests/db/rollback-0195.ts`) run first and last in `ROLLBACK_0194` / `REAPPLY_0194`.
+  Tests must not commit a marked note, or every rollback test after them refuses.
+- **Tests:** `tests/db/lesson-report-ai-assisted.test.ts`, `portal-lessons.test.ts`, `portal-attendance.test.ts`.
+
 ### Migrated: platform support access (issue #185, `drizzle/0194_support_access.sql`, ADR `0027`)
 
 Journal idx 158, tag `0194_support_access` (`when` 1800480000000, after `0193_zalo_linked_students`, idx 157); snapshot
@@ -8384,7 +8400,7 @@ Rules, tables, functions and the order of work: ADR `0027`; row types and outcom
   the policy `audit_log_platform_insert` refuses them unless `current_user` is `iem_owner` (inside the functions).
 - **Locks,** in this order: `platform_admin` row, session, `support_access` row. The owner's functions take the last one only.
 - **Rollback** refuses while a `support.*` or `platform` audit entry exists. In tests `ROLLBACK_0194` / `REAPPLY_0194`
-  (`tests/db/rollback-0194.ts`) run first and last in `ROLLBACK_0193` / `REAPPLY_0193`. Tests that commit a visit must call
+  (`tests/db/rollback-0194.ts`) run first and last in `ROLLBACK_0193` / `REAPPLY_0193`, and `ROLLBACK_0195` runs before them. Tests that commit a visit must call
   `cleanUp()` of `tests/db/support-access-helpers.ts`, or every rollback test after them refuses.
 
 ### Migrated: absence review queue (issue #134, `drizzle/0191_absence_review.sql`, ADR `0030` §8)
@@ -8780,7 +8796,7 @@ Rollback restores 0044's function and drops the policy; it never refuses, and it
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0194, 0193, 0192, 0191, 0190, 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0195, 0194, 0193, 0192, 0191, 0190, 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
