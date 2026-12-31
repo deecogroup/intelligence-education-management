@@ -8121,6 +8121,7 @@
       "resetNo": "Không đổi",
       "resetDone": "Đã quay về mẫu có sẵn.",
       "discard": "Bỏ thay đổi",
+      "replyOnlyNote": "Tin này trả lời trực tiếp tin nhắn Zalo của phụ huynh: chỉ gửi qua Zalo, không gửi SMS, không cần mã mẫu Zalo.",
       "zaloOnlyNote": "Loại tin này chỉ gửi qua Zalo, không gửi SMS.",
       "zaloIdHintZaloOnly": "Mã của mẫu đã đăng ký với Zalo. Chỉ chủ trung tâm nhập được. Chưa có mã thì tin này không được gửi."
     },

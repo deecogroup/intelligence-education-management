@@ -25,7 +25,7 @@ const root = path.resolve(import.meta.dirname, "../../../..");
 const sources = MESSAGE_TEMPLATE_SOURCES;
 const texts = sources.flatMap((s) => TEMPLATE_CHANNELS.flatMap((c) => (s[c] === null ? [] : [{ s, channel: c, body: s[c] as string }])));
 /** The types that go by Zalo only (no SMS text). */
-const ZALO_ONLY = ["zalo_follow_invite"];
+const ZALO_ONLY = ["absence_follow_up", "zalo_follow_invite"];
 /** A whole word, Vietnamese letters included (\b only knows ASCII letters). */
 const word = (w: string) => new RegExp(`(?<!\\p{L})(${w})(?!\\p{L})`, "iu");
 const label = (t: { s: { type: string }; channel: string }) => `${t.s.type}/${t.channel}`;
