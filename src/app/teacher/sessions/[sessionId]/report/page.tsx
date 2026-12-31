@@ -10,6 +10,7 @@ import { NotTeacherState, NoTeacherProfileState } from "@/components/timetable/t
 import { Badge } from "@/components/ui/badge";
 import { withTenant } from "@/db";
 import { getLessonReport } from "@/features/lesson-reports/service";
+import { lessonSummaryAvailability } from "@/features/lesson-reports/summary";
 import { getOwnTeacher } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, formatTimeRange } from "@/lib/format/date";
@@ -44,7 +45,7 @@ async function TeacherLessonReport({ params }: Pick<PageProps<"/teacher/sessions
   const data = await withTenant(session.ctx, async (tx) => {
     const own = await getOwnTeacher(tx, session);
     if (own.status !== "ok") return { own, view: null };
-    return { own, view: await getLessonReport(tx, session, id.data.toLowerCase()) };
+    return { own, view: await getLessonReport(tx, session, id.data.toLowerCase(), lessonSummaryAvailability()) };
   });
   if (data.own.status !== "ok") {
     return (
