@@ -53,6 +53,7 @@ import { formatDate } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import { saveLessonReportAction } from "./actions";
 import { requestLessonSummary, type SummaryOutcome } from "./summary-client";
+import { applyOutcome, needsReplaceConfirm, type SummaryDraft, type SummaryPhase } from "./summary-draft";
 import { DateInput } from "@/components/ui/date-input";
 
 const textarea =
@@ -192,10 +193,16 @@ function EditableReport({
   const [fields, setFields] = useState<Record<string, ErrorCode>>({});
   const [error, setError] = useState<SaveError | null>(null);
   const [reasonOpen, setReasonOpen] = useState(false);
+  // "Lưu báo cáo" with a summary draft still open asks first (#699); the note tells the form whether one is open.
+  const [draftWarnOpen, setDraftWarnOpen] = useState(false);
+  const summaryDraftOpen = useRef(false);
   const [pending, startTransition] = useTransition();
 
   const errorText = (e: AppError) =>
-    te(e.code as never, (e.meta ?? {}) as never);
+    // The flag was switched off after the teacher accepted a draft: the note must be cleared and typed again.
+    e.code === "lesson_summary.off"
+      ? t("summary.offOnSave")
+      : te(e.code as never, (e.meta ?? {}) as never);
   const fieldError = (path: string) =>
     fields[path] ? te(fields[path] as never, { date: formatDate(view.sessionDay) } as never) : null;
   const aria = (path: string) =>
@@ -266,6 +273,11 @@ function EditableReport({
       )?.focus();
       return;
     }
+    if (summaryDraftOpen.current) return setDraftWarnOpen(true);
+    proceed();
+  }
+
+  function proceed() {
     if (view.correctionNeedsReason) return setReasonOpen(true);
     send(null);
   }
@@ -608,6 +620,9 @@ function EditableReport({
         onAccept={(teacherNote) =>
           update({ teacherNote, aiAssisted: teacherNote.trim() !== "" })
         }
+        onDraftOpenChange={(open) => {
+          summaryDraftOpen.current = open;
+        }}
         sessionId={view.session.id}
         canSummarize={view.canSummarize}
         getRequest={() => ({
@@ -676,6 +691,37 @@ function EditableReport({
         </div>
       </div>
 
+      <Dialog open={draftWarnOpen} onOpenChange={setDraftWarnOpen}>
+        <DialogContent data-testid="lesson-summary-save-confirm">
+          <DialogHeader>
+            <DialogTitle>{t("summary.saveTitle")}</DialogTitle>
+            <DialogDescription>{t("summary.saveBody")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-touch md:h-10"
+              data-testid="lesson-summary-save-without"
+              onClick={() => {
+                setDraftWarnOpen(false);
+                proceed();
+              }}
+            >
+              {t("summary.saveWithout")}
+            </Button>
+            <Button
+              type="button"
+              className="h-touch md:h-10"
+              data-testid="lesson-summary-save-back"
+              onClick={() => setDraftWarnOpen(false)}
+            >
+              {t("summary.saveBack")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <ReasonDialog
         open={reasonOpen}
         onOpenChange={setReasonOpen}
@@ -687,22 +733,19 @@ function EditableReport({
   );
 }
 
-type SummaryState =
-  | { status: "idle" }
-  | { status: "writing" }
-  | { status: "draft"; text: string; namesRemoved: boolean }
-  | { status: "error"; kind: "unavailable" | "off" | "topic" };
-
 /**
  * The teacher's note and, when `canSummarize`, the "Viết tóm tắt" button (issue #138, ADR 0031): the draft comes in
  * its own editable box and saving ignores it; "Dùng bản này" replaces the note, only "Lưu báo cáo" stores it. An
- * error sits under the button and the report stays savable. One try, ten seconds.
+ * error sits under the button and the report stays savable. One try, ten seconds. Phone fixes (#699): a new draft or
+ * an error scrolls into view above the sticky save bar, focus returns to the note after accept or discard, a draft
+ * stays until a new one arrives (also when the call fails) and an edited draft is only replaced after asking.
  */
 function TeacherNote({
   id,
   value,
   onChange,
   onAccept,
+  onDraftOpenChange,
   sessionId,
   canSummarize,
   getRequest,
@@ -712,6 +755,8 @@ function TeacherNote({
   onChange: (value: string) => void;
   /** "Dùng bản này": the note becomes the draft and is marked as written with AI help (#699). */
   onAccept: (value: string) => void;
+  /** Whether a draft is open, so that saving the report can ask first. */
+  onDraftOpenChange: (open: boolean) => void;
   sessionId: string;
   canSummarize: boolean;
   getRequest: () => Parameters<typeof requestLessonSummary>[1];
@@ -719,34 +764,56 @@ function TeacherNote({
   const t = useTranslations("lessonReport");
   const ts = useTranslations("lessonReport.summary");
   const te = useTranslations("errors");
-  const [state, setState] = useState<SummaryState>({ status: "idle" });
+  const [phase, setPhase] = useState<SummaryPhase>({ status: "idle" });
+  const [draft, setDraft] = useState<SummaryDraft | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  // Counts the outcomes that must be brought into view (a new draft or an error).
+  const [seen, setSeen] = useState(0);
   const abort = useRef<AbortController | null>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const draftRef = useRef<HTMLElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   // Leaving the form cancels a call in flight.
   useEffect(() => () => abort.current?.abort(), []);
+  const open = draft !== null;
+  useEffect(() => onDraftOpenChange(open), [open, onDraftOpenChange]);
+  // The sticky save bar covers the bottom of the page on a phone; `scroll-mb-*` on the targets keeps them above it.
+  useEffect(() => {
+    if (seen > 0) (errorRef.current ?? draftRef.current)?.scrollIntoView({ block: "nearest" });
+  }, [seen]);
 
   async function write() {
     const req = getRequest();
-    if (req.topic.trim() === "") return setState({ status: "error", kind: "topic" });
+    if (req.topic.trim() === "") {
+      setPhase({ status: "error", kind: "topic" });
+      return setSeen((n) => n + 1);
+    }
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
-    setState({ status: "writing" });
+    setPhase({ status: "writing" });
     const out: SummaryOutcome = await requestLessonSummary(sessionId, req, controller.signal);
     if (controller.signal.aborted || abort.current !== controller) return;
-    setState(
-      out.kind === "draft"
-        ? { status: "draft", text: out.summary, namesRemoved: out.namesRemoved }
-        : out.kind === "off"
-          ? { status: "error", kind: "off" }
-          : { status: "error", kind: "unavailable" },
-    );
+    // Only now does a new draft take the place of the old one; a failure keeps the old one.
+    // (The teacher may have edited the old draft while waiting, hence the updater.)
+    setDraft((d) => applyOutcome(d, out).draft);
+    setPhase(applyOutcome(null, out).phase);
+    setSeen((n) => n + 1);
   }
-  function discard() {
+  function onWrite() {
+    if (needsReplaceConfirm(draft)) setConfirmOpen(true);
+    else void write();
+  }
+  function close(accepted: string | null) {
     abort.current?.abort();
-    setState({ status: "idle" });
+    if (accepted !== null) onAccept(accepted);
+    setDraft(null);
+    setPhase({ status: "idle" });
+    // The button that was pressed is gone: the keyboard goes on in the note.
+    noteRef.current?.focus();
   }
 
-  const writing = state.status === "writing";
+  const writing = phase.status === "writing";
   return (
     <div className="flex flex-col gap-1.5" data-testid="lesson-report-note">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -758,7 +825,7 @@ function TeacherNote({
             className="h-touch md:h-10"
             disabled={writing}
             aria-busy={writing || undefined}
-            onClick={write}
+            onClick={onWrite}
             data-testid="lesson-summary-write"
           >
             <SparklesIcon aria-hidden />
@@ -768,7 +835,8 @@ function TeacherNote({
       </div>
       <textarea
         id={id}
-        className={cn(textarea, "min-h-touch")}
+        ref={noteRef}
+        className={cn(textarea, "min-h-touch focus:border-ring focus:ring-2 focus:ring-ring/40 focus:outline-none")}
         rows={3}
         maxLength={MAX_LESSON_REPORT_TEXT}
         value={value}
@@ -778,15 +846,16 @@ function TeacherNote({
       <p id={`${id}-hint`} className="text-xs text-muted-foreground">
         {t("teacherNoteHint")}
       </p>
-      {state.status === "error" && (
+      {phase.status === "error" && (
         <p
+          ref={errorRef}
           role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+          className="scroll-mb-44 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive md:scroll-mb-4"
           data-testid="lesson-summary-error"
         >
-          {state.kind === "topic"
+          {phase.kind === "topic"
             ? ts("topicRequired")
-            : state.kind === "off"
+            : phase.kind === "off"
               ? te("lesson_summary.off")
               : te("lesson_summary.unavailable")}
         </p>
@@ -796,15 +865,16 @@ function TeacherNote({
           {ts("writing")}
         </p>
       )}
-      {state.status === "draft" && (
+      {draft && (
         <section
+          ref={draftRef}
           aria-label={ts("draftLabel")}
-          className="flex flex-col gap-2.5 rounded-md border border-primary/40 bg-primary/5 p-3"
+          className="flex scroll-mb-44 flex-col gap-2.5 rounded-md border border-primary/40 bg-primary/5 p-3 md:scroll-mb-4"
           data-testid="lesson-summary-draft"
         >
           <h2 className="text-base font-semibold">{ts("draftLabel")}</h2>
           <p className="text-xs text-muted-foreground">{ts("hint")}</p>
-          {state.namesRemoved && (
+          {draft.namesRemoved && (
             <p
               role="status"
               className="rounded-md border border-warning bg-warning/10 p-2 text-sm"
@@ -817,20 +887,17 @@ function TeacherNote({
             className={cn(textarea, "min-h-touch")}
             rows={8}
             maxLength={1000}
-            value={state.text}
+            value={draft.text}
             aria-label={ts("draftLabel")}
             data-testid="lesson-summary-text"
-            onChange={(e) => setState({ ...state, text: e.target.value })}
+            onChange={(e) => setDraft({ ...draft, text: e.target.value })}
           />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" data-testid="lesson-summary-draft-actions">
             <Button
               type="button"
               className="h-touch flex-1 md:h-10 md:flex-none"
               data-testid="lesson-summary-accept"
-              onClick={() => {
-                onAccept(state.text);
-                setState({ status: "idle" });
-              }}
+              onClick={() => close(draft.text)}
             >
               {ts("accept")}
             </Button>
@@ -839,13 +906,43 @@ function TeacherNote({
               variant="outline"
               className="h-touch flex-1 md:h-10 md:flex-none"
               data-testid="lesson-summary-discard"
-              onClick={discard}
+              onClick={() => close(null)}
             >
               {ts("discard")}
             </Button>
           </div>
         </section>
       )}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent data-testid="lesson-summary-replace-confirm">
+          <DialogHeader>
+            <DialogTitle>{ts("replaceTitle")}</DialogTitle>
+            <DialogDescription>{ts("replaceBody")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-touch md:h-10"
+              data-testid="lesson-summary-replace-yes"
+              onClick={() => {
+                setConfirmOpen(false);
+                void write();
+              }}
+            >
+              {ts("replaceConfirm")}
+            </Button>
+            <Button
+              type="button"
+              className="h-touch md:h-10"
+              data-testid="lesson-summary-replace-keep"
+              onClick={() => setConfirmOpen(false)}
+            >
+              {ts("replaceKeep")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

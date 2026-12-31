@@ -177,7 +177,7 @@ export const PAGES: {
     id: "scroll-draft",
     kind: "teacher699",
     label: "11. Điện thoại: bản nháp luôn thấy được",
-    note: "Mục 1 của #699. Sau khi viết xong, trang tự cuộn để cả bản nháp hiện phía trên thanh “Lưu báo cáo” (thanh cố định ở đáy màn hình). Hiện nay thanh này có thể che bản nháp. Nút “Dùng bản này” và “Bỏ bản này” nằm trên thanh, không bị che.",
+    note: "Mục 1 của #699. Sau khi viết xong, trang tự cuộn để cả bản nháp hiện phía trên thanh “Lưu báo cáo” (thanh cố định ở đáy màn hình). Màn hình thật nay làm như vậy (#699). Nút “Dùng bản này” và “Bỏ bản này” nằm trên thanh, không bị che.",
     body: teacherPhone(
       noteField(TEACHER_NOTE) + draftBox(DRAFT),
     ),
@@ -186,7 +186,7 @@ export const PAGES: {
     id: "scroll-error",
     kind: "teacher699",
     label: "12. Điện thoại: lỗi luôn thấy được",
-    note: "Mục 1 của #699. Khi không viết được, trang cuộn để dòng lỗi hiện phía trên thanh “Lưu báo cáo”, người đọc thấy ngay mà không phải kéo.",
+    note: "Mục 1 của #699. Khi không viết được, trang cuộn để dòng lỗi hiện phía trên thanh “Lưu báo cáo”, người đọc thấy ngay mà không phải kéo. Màn hình thật nay làm như vậy (#699).",
     body: teacherPhone(
       noteField(TEACHER_NOTE, writeBtn()) +
         `<p class="note err" role="alert">${esc(e.unavailable)}</p>`,
@@ -196,7 +196,7 @@ export const PAGES: {
     id: "focus-after",
     kind: "teacher699",
     label: "13. Sau “Dùng bản này” / “Bỏ bản này”",
-    note: "Mục 2 của #699, mô tả trạng thái. Bản nháp đóng lại và con trỏ về ô nhận xét (viền nổi, người dùng bàn phím và đọc màn hình gõ tiếp được ngay). Hiện nay con trỏ mất vì nút vừa bấm biến mất. Sau “Dùng bản này” ô chứa bản vừa nhận; sau “Bỏ bản này” ô giữ nhận xét cũ.",
+    note: "Mục 2 của #699, mô tả trạng thái. Bản nháp đóng lại và con trỏ về ô nhận xét (viền nổi, người dùng bàn phím và đọc màn hình gõ tiếp được ngay). Màn hình thật nay làm như vậy (#699); trước đó con trỏ mất vì nút vừa bấm biến mất. Sau “Dùng bản này” ô chứa bản vừa nhận; sau “Bỏ bản này” ô giữ nhận xét cũ.",
     body: report(
       noteField(DRAFT, writeBtn()).replace("<textarea", '<textarea class="focus" autofocus'),
     ),
@@ -205,7 +205,7 @@ export const PAGES: {
     id: "replace-confirm",
     kind: "teacher699",
     label: "14. Bấm “Viết tóm tắt” khi đang có bản nháp",
-    note: "Mục 3 của #699. Hiện nay bản nháp (kể cả phần giáo viên đã sửa) bị thay ngay, không hỏi. Đề xuất: nếu giáo viên đã sửa bản nháp thì hỏi “Thay bản nháp hiện tại?”; nếu chưa sửa thì thay luôn, không hỏi. Chọn “Giữ bản hiện tại” thì không gọi máy viết.",
+    note: "Mục 3 của #699. Màn hình thật nay làm như vậy (#699), trước đó bản nháp (kể cả phần đã sửa) bị thay ngay, không hỏi: nếu giáo viên đã sửa bản nháp thì hỏi “Thay bản nháp hiện tại?”; nếu chưa sửa thì thay luôn, không hỏi. Chọn “Giữ bản hiện tại” thì không gọi máy viết; bản nháp cũ cũng được giữ nếu lần viết mới không thành công. Lưu báo cáo khi bản nháp còn mở thì hỏi “Còn một bản nháp chưa dùng”: “Quay lại xem bản nháp” hoặc “Lưu không kèm bản nháp” (chữ ở màn hình thật, chưa có trang riêng).",
     body:
       teacherPhone(noteField(TEACHER_NOTE, writeBtn()) + draftBox(DRAFT + " (đã sửa)"),
         `<div class="scrim"></div><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="ct"><h2 id="ct">${esc(CONFIRM_TITLE)}</h2><p class="small">${esc(CONFIRM_BODY)}</p><div class="actions"><button type="button" class="btn primary">${esc(CONFIRM_YES)}</button><button type="button" class="btn">${esc(CONFIRM_NO)}</button></div></div>`),

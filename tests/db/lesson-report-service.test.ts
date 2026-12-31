@@ -447,7 +447,7 @@ describe("the AI mark (#699, ADR 0031 section 9)", () => {
     });
   });
 
-  it("an owner, a manager or the class teacher of a covered session cannot set a new mark (403), and nothing is stored", async () => {
+  it("an owner or a manager cannot set a new mark (403), and nothing is stored", async () => {
     await rolledBack(async (tx) => {
       const id = await make(tx);
       const input = body(id, { syllabusLessonId: lesson(1).id, teacherNote: NOTE, aiAssisted: true });
@@ -457,6 +457,15 @@ describe("the AI mark (#699, ADR 0031 section 9)", () => {
       // A text without the mark by a manager is still saved (the mark is not theirs to set, not the note).
       expect(await saveWith(tx, ctx("owner"), { ...input, aiAssisted: false, reasonCode: "late_report" }, true)).toMatchObject({ ok: true });
       expect(await mark(tx, id)).toMatchObject({ ai_assisted: false });
+    });
+  });
+
+  it("the substitute of a session sets the mark (the teacher it is covered for is not the one writing)", async () => {
+    await rolledBack(async (tx) => {
+      const id = await make(tx, { teacher: OTHER, substitute: ME.id });
+      const input = body(id, { syllabusLessonId: lesson(1).id, teacherNote: NOTE, aiAssisted: true });
+      expect(await saveWith(tx, ctx("teacher"), input, true)).toMatchObject({ ok: true });
+      expect(await mark(tx, id)).toMatchObject({ ai_assisted: true, teacher_note: NOTE });
     });
   });
 });
