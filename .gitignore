@@ -25,6 +25,8 @@ test-results/
 # Customer data — never commit (public repo)
 data/
 imports/
+# An app route, not customer data (spreadsheets stay ignored by the rules below).
+!src/app/admin/visits/\[id\]/imports/
 *.xlsx
 *.xls
 *.csv

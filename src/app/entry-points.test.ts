@@ -494,6 +494,20 @@ describe("platform support host (issue #185, ADR 0027)", () => {
     for (const p of ["sign-in/page.tsx", "setup/[token]/page.tsx"]) expect(fileCallsCheck(read(path.join(dir, p)), ADMIN_HOST_CHECKS), p).toBe(true);
   });
 
+  it("every signed-in action checks the Origin, and every screen of a visit is opened through VisitScreen", () => {
+    const actions = path.join(dir, "actions.ts");
+    const names = exportedValues(read(actions)).map((e) => e.name).sort();
+    expect(names).toEqual(["adminSignOut", "endSupportVisit", "findSupportCenter", "openSupportVisit", "requestSupportAccess", "withdrawSupportRequest"]);
+    expect(code(actions).match(/isSameOriginRequest\(/g)).toHaveLength(names.length);
+    for (const p of ["visits/[id]/page.tsx", "visits/[id]/delivery/page.tsx", "visits/[id]/imports/page.tsx"]) {
+      expect(code(path.join(dir, p)), p).toMatch(/requireAdmin\(\)[\s\S]*<VisitScreen /);
+    }
+    // No prefetch: a screen load is one entry in the center's log.
+    const screen = code(path.join(dir, "_components", "visit-screen.tsx"));
+    expect(screen).toMatch(/beginPageView\(\)[\s\S]*readView\(/);
+    expect(screen).not.toMatch(/next\/link/);
+  });
+
   it("never touches center sessions, and center code never reads the admin cookie", () => {
     for (const f of files) expect(code(f), relApp(f)).not.toMatch(/\b(requireStaff|requirePortal|requireStaffRoute|getSession)\b/);
     const adminOnly = /^(app\/admin|lib\/auth\/admin|features\/support-access\/admin)\/|^proxy\.ts$/;
