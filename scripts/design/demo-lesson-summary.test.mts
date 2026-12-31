@@ -41,14 +41,14 @@ describe("design pages of the AI lesson summary (#138)", () => {
     expect(html("save-confirm")).toContain("Còn một bản tóm tắt chưa dùng");
     expect(html("save-confirm")).toContain("Quay lại xem bản tóm tắt");
   });
-  it("shows the proposed #704 wording with before and after (real vi.json unchanged)", () => {
+  it("shows the proposed #704 wording with before and after (now the real vi.json wording)", () => {
     const pages = lessonSummaryDemoPages("");
     const html = (id: string) => pages[`${LESSON_SUMMARY_DEMO_DIR}/${id}.html`];
     const w = html("wording-704");
     expect(w).toContain("Tính năng viết tóm tắt đang tắt nên chưa lưu được nhận xét này");
     expect(w).toContain("Bản này do AI viết từ nội dung bạn đã nhập");
     expect(w).toContain("Trung tâm đã tắt tính năng viết tóm tắt");
-    expect(html("off")).toContain("Đề xuất");
+    expect(html("off")).not.toContain("Hiện tại");
     expect(html("draft")).toContain("do AI viết");
     expect(html("replace-confirm")).toContain("<h2 id=\"ct\">Thay bản tóm tắt hiện tại?</h2>");
   });
