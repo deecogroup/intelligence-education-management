@@ -140,7 +140,7 @@ describe("voided payment (AC4)", () => {
         enrolmentId: PAY1.enrolmentId,
         amountVnd: 2000,
         method: "cash",
-        paidAt: new Date(Date.now() - 60_000),
+        paidAt: new Date(),
         idempotencyKey: crypto.randomUUID(),
       });
       return { before: before!, after: after!, next: (await getReceipt(tx, next.receiptId))! };

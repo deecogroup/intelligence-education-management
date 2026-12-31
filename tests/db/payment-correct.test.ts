@@ -88,13 +88,13 @@ async function setSetting(tx: Tx, key: string, value: unknown): Promise<void> {
 const iso = (d: Date | string) => (d instanceof Date ? d.toISOString() : d);
 const record = (enrolmentId: string, amount: number, opts: { paidAt?: Date; note?: string | null; allow?: boolean } = {}) =>
   sql`select * from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash',
-               ${iso(opts.paidAt ?? new Date(Date.now() - 60_000))}::timestamptz, ${opts.note ?? null}::text,
+               ${opts.paidAt ? sql`${iso(opts.paidAt)}::timestamptz` : sql`now()`}, ${opts.note ?? null}::text,
                ${opts.allow ?? false}::boolean, ${crypto.randomUUID()}::uuid)`;
 const voidSql = (id: string, reason = "Nhập sai") => sql`select * from app_void_payment(${id}::uuid, ${reason})`;
 type CorrectOpts = { reason?: string; method?: string; paidAt?: Date | string; note?: string | null; allow?: boolean; key?: string };
 const correct = (id: string, amount: number, o: CorrectOpts = {}) =>
   sql`select * from app_correct_payment(${id}::uuid, ${o.reason ?? "Nhập sai số tiền"}, ${amount}::bigint, ${o.method ?? "cash"},
-               ${iso(o.paidAt ?? new Date(Date.now() - 60_000))}::timestamptz, ${o.note ?? null}::text,
+               ${o.paidAt ? sql`${iso(o.paidAt)}::timestamptz` : sql`now()`}, ${o.note ?? null}::text,
                ${o.allow ?? false}::boolean, ${o.key ?? crypto.randomUUID()}::uuid)`;
 type Corrected = {
   voided_payment_id: string;

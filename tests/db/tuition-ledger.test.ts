@@ -79,7 +79,7 @@ async function fails(tx: Tx, q: ReturnType<typeof sql>): Promise<PgFailure> {
 }
 const record = (enrolmentId: string, amount: number, allow = false) =>
   sql`select * from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash',
-               ${new Date(Date.now() - 60_000).toISOString()}::timestamptz, null::text, ${allow}::boolean, ${crypto.randomUUID()}::uuid)`;
+               now(), null::text, ${allow}::boolean, ${crypto.randomUUID()}::uuid)`;
 
 /** Every row of the filter, by walking pages of `size`. */
 async function all(tx: Tx, f: TuitionLedgerFilter, size = 200): Promise<TuitionLedgerRow[]> {

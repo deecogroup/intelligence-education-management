@@ -176,7 +176,7 @@ describe("removeNames", () => {
     expect(removeNames(text, [stored]).text).toBe("Hôm nay học viên và học viên làm tốt, học viên nhớ. Lớp học Tiếng Anh");
   });
 
-  it("removes the given name 'Lợp' but not the class word 'Lớp' from 'Nguyễn Văn Lợp 3A'", () => {
+  it("treats the accented 'Lợp' as a given name, not a class word, in 'Nguyễn Văn Lợp 3A'", () => {
     expect(removeNames("Lợp nhớ", ["Nguyễn Văn Lợp 3A"]).text).toBe("học viên nhớ");
   });
 

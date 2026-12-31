@@ -52,6 +52,22 @@ describe("scrubStack", () => {
     const frames = scrubStack(stack);
     expect(frames).toEqual(["at fn (/app/x.ts:1:2)", "at other (/app/y.ts:3:4)"]);
   });
+  it("keeps no text of a multi-line database error, quoted or not", () => {
+    const stack = [
+      'error: insert failed, detail: Failing row contains ("Nguyễn Văn A',
+      '    at the home of Tran Thi B 12 Le Loi", 0901234567).',
+      "Key (phone)=(0901234567)",
+      "    at who knows: Tran Thi C",
+      "    at fn (/app/x.ts:1:2)",
+    ].join("\n");
+    const out = scrubStack(stack);
+    expect(out).toEqual(["at fn (/app/x.ts:1:2)"]);
+    expect(out.join(" ")).not.toMatch(/Nguy|Tran|0901/);
+  });
+  it("scrubs a multi-line quoted value before splitting", () => {
+    const stack = 'Error: bad "line one\n    at fn (/a.ts:1:1) secret-name\nline three"\n    at ok (/app/y.ts:3:4)';
+    expect(scrubStack(stack)).toEqual(["at ok (/app/y.ts:3:4)"]);
+  });
   it("handles a missing stack", () => {
     expect(scrubStack(undefined)).toEqual([]);
   });

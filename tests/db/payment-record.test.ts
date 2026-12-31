@@ -80,7 +80,7 @@ const record = (
   amount: number,
   opts: { key?: string; paidAt?: Date | string; note?: string | null; allow?: boolean | null } = {},
 ) => {
-  const paidAt = opts.paidAt instanceof Date ? opts.paidAt.toISOString() : (opts.paidAt ?? new Date(Date.now() - 60_000).toISOString());
+  const paidAt = opts.paidAt instanceof Date ? opts.paidAt.toISOString() : (opts.paidAt ?? new Date(Date.now()).toISOString());
   return sql`select * from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash', ${paidAt}::timestamptz,
                ${opts.note ?? null}::text, ${opts.allow === undefined ? false : opts.allow}::boolean, ${opts.key ?? crypto.randomUUID()}::uuid)`;
 };
@@ -213,7 +213,7 @@ describe("overpayment (AC2)", () => {
 
   it("a replay does not need the confirmation again (the flag is not stored)", async () => {
     const key = crypto.randomUUID();
-    const paidAt = new Date(Date.now() - 60_000);
+    const paidAt = new Date(Date.now());
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const [first] = await rows<Recorded>(tx, record(PAY1.enrolmentId, BALANCE1 + 1000, { key, paidAt, allow: true }));
       const [again] = await rows<Recorded>(tx, record(PAY1.enrolmentId, BALANCE1 + 1000, { key, paidAt, allow: false }));
@@ -258,7 +258,7 @@ describe("payment date and note (AC5)", () => {
 
   it("the note is trimmed, at most 500 characters, part of the idempotent input, and never changes", async () => {
     const key = crypto.randomUUID();
-    const paidAt = new Date(Date.now() - 60_000);
+    const paidAt = new Date(Date.now());
     const r = await inRollback(ctx("accountant"), async (tx) => {
       const [p] = await rows<Recorded>(tx, record(PAY1.enrolmentId, 1000, { key, paidAt, note: "  Phụ huynh chuyển khoản  " }));
       const [{ note }] = await rows<{ note: string }>(tx, sql`select note from payment where id = ${p.payment_id}`);

@@ -817,7 +817,7 @@ describe("commission accrual (AC4, #152, defaults rows 9, 120, 140)", () => {
       await accrue(tx);
       await as(tx, ctx("owner"));
       await tx.execute(sql`select * from app_void_payment(${p1.payment_id}::uuid, 'Nhập sai (mẫu)')`);
-      await tx.execute(record(e, 100_000, new Date(Date.now() - 60_000).toISOString()));
+      await tx.execute(record(e, 100_000, new Date(Date.now()).toISOString()));
       const orphan = await newEnrolment(tx, B1, null);
       const [p3] = await rows<{ payment_id: string }>(tx, record(orphan, 300_000));
       await as(tx, SYSTEM);

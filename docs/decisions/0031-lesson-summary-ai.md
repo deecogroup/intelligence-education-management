@@ -91,15 +91,19 @@ capital-letter name wins over the "các em" rule); with a student Ý, "em ý ki�
 
 **Class words and codes in a stored name (issue #692).** Every stored name below is "Trần Thị Mai" to the filter:
 
-- A class word ("lớp", "lop", "class"; any case, with its accents, so the given name "Lợp" is not one) after the name ends
-  the name: "Trần Thị Mai lớp 3A", "Trần Thị Mai Lớp: 3A". As the very last word it is part of the name.
+- A class word ("lớp", "lop", "class"; any case, compared with its accents, so the given name "Lợp" is not one) after the name ends
+  the name: "Trần Thị Mai lớp 3A", "Trần Thị Mai Lớp: 3A". As the very last word it is part of the name. The unaccented
+  "Lop" is a class word: in "Nguyen Van Lop 3A" it ends the name, so a "Lop" in the text stays; in "Nguyen Van Lop" (last word)
+  it is part of the name and is removed.
 - A part that starts with a class word is the class: "Lớp 3A - Trần Thị Mai", "Lớp Mầm - Trần Thị Mai", "Lớp 3A Trần Thị Mai".
 - A hyphen next to a code with a digit separates, on either side: "Trần Thị Mai-A3", "3A-Trần Thị Mai". "Anne-Marie" stays one name.
 - When the part taken as the name also held a code or a class word, the next part with words counts as a name too
   ("KET 3A - Trần Thị Mai"). This may remove too much ("Trần Thị Mai 3A - Tiếng Anh" also removes "Anh"); that is the safe side.
 
 **Known misses that stay:** a class written with letters only and no class word ("Trần Thị Mai-KET", "Trần Thị Mai KET",
-"Starters - Trần Thị Mai"): nothing tells it from a name, and the given name "Mai" on its own is then not removed. `namesRemoved` does not show a miss: it can be
+"Starters - Trần Thị Mai"): nothing tells it from a name, so it removes nothing by itself. With one of these stored, neither the given name "Mai" on its
+own nor the full name "Trần Thị Mai" in a text is removed ("Trần Thị Mai nhớ" comes back unchanged); only the whole stored
+form, such as "Trần Thị Mai-KET", is. `namesRemoved` does not show a miss: it can be
 `true` because another word was replaced. The owner has to know this for row 63.
 
 Also known misses, not blocking:

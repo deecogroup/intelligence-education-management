@@ -334,7 +334,7 @@ describe("getReferralRewardMonths", () => {
     }
     const eid = await enrol(LEAD2.studentId);
     await tx.execute(
-      sql`select payment_id from app_record_payment(${eid}::uuid, 1000000::bigint, 'cash', ${new Date(Date.now() - 60_000).toISOString()}::timestamptz, null::text, true, ${randomUUID()}::uuid)`,
+      sql`select payment_id from app_record_payment(${eid}::uuid, 1000000::bigint, 'cash', now(), null::text, true, ${randomUUID()}::uuid)`,
     );
     await setRequestContext(tx, SYSTEM);
     await tx.execute(
