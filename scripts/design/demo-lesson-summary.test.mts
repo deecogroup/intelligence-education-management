@@ -6,7 +6,7 @@ import {
   lessonSummaryDemoPages,
 } from "./demo-lesson-summary.mts";
 
-const NO_BUTTON = ["off", "parent-ai", "parent-manual", "parent-wording", "scroll-draft", "save-confirm"];
+const NO_BUTTON = ["off", "parent-ai", "parent-manual", "parent-wording", "scroll-draft", "save-confirm", "wording-704"];
 
 describe("design pages of the AI lesson summary (#138)", () => {
   it("lists every page as design-only", () => {
@@ -37,8 +37,19 @@ describe("design pages of the AI lesson summary (#138)", () => {
     expect(html("parent-ai")).toContain("Tóm tắt có sự hỗ trợ của AI, giáo viên đã duyệt");
     expect(html("parent-manual")).not.toContain("ai-label");
     expect(html("parent-manual")).not.toContain("hỗ trợ của AI");
-    expect(html("replace-confirm")).toContain("Thay bản nháp hiện tại?");
+    expect(html("replace-confirm")).toContain("Thay bản tóm tắt hiện tại?");
     expect(html("save-confirm")).toContain("Còn một bản tóm tắt chưa dùng");
     expect(html("save-confirm")).toContain("Quay lại xem bản tóm tắt");
+  });
+  it("shows the proposed #704 wording with before and after (real vi.json unchanged)", () => {
+    const pages = lessonSummaryDemoPages("");
+    const html = (id: string) => pages[`${LESSON_SUMMARY_DEMO_DIR}/${id}.html`];
+    const w = html("wording-704");
+    expect(w).toContain("Tính năng viết tóm tắt đang tắt nên chưa lưu được nhận xét này");
+    expect(w).toContain("Bản này do AI viết từ nội dung bạn đã nhập");
+    expect(w).toContain("Trung tâm đã tắt tính năng viết tóm tắt");
+    expect(html("off")).toContain("Đề xuất");
+    expect(html("draft")).toContain("do AI viết");
+    expect(html("replace-confirm")).toContain("<h2 id=\"ct\">Thay bản tóm tắt hiện tại?</h2>");
   });
 });

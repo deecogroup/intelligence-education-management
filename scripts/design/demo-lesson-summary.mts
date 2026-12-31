@@ -43,8 +43,8 @@ const writeBtn = (opts: { busy?: boolean; disabled?: boolean } = {}) =>
   `<button type="button" class="btn write"${opts.busy ? ' aria-busy="true"' : ""}${opts.busy || opts.disabled ? " disabled" : ""}>${opts.busy ? '<span class="spin" aria-hidden="true"></span>' : sparkle}${esc(opts.busy ? s.writing : s.write)}</button>`;
 const noteField = (value: string, extra = "") =>
   `<div class="field"><div class="row"><label for="note">${esc(lr.teacherNote)}</label>${extra}</div><textarea id="note" rows="4">${esc(value)}</textarea><p class="muted small">${esc(lr.teacherNoteHint)}</p></div>`;
-const draftBox = (text: string, notice = "") =>
-  `<section class="draft" aria-label="${esc(s.draftLabel)}"><h2>${esc(s.draftLabel)}</h2><p class="muted small">${esc(s.hint)}</p>${notice ? `<p class="note warn" role="status">${esc(notice)}</p>` : ""}<textarea rows="8" aria-label="${esc(s.draftLabel)}">${esc(text)}</textarea><div class="actions"><button type="button" class="btn primary">${esc(s.accept)}</button><button type="button" class="btn">${esc(s.discard)}</button></div></section>`;
+const draftBox = (text: string, notice = "", hint = NEW_HINT) =>
+  `<section class="draft" aria-label="${esc(s.draftLabel)}"><h2>${esc(s.draftLabel)}</h2><p class="muted small">${esc(hint)}</p>${notice ? `<p class="note warn" role="status">${esc(notice)}</p>` : ""}<textarea rows="8" aria-label="${esc(s.draftLabel)}">${esc(text)}</textarea><div class="actions"><button type="button" class="btn primary">${esc(s.accept)}</button><button type="button" class="btn">${esc(s.discard)}</button></div></section>`;
 
 const report = (
   inner: string,
@@ -57,9 +57,37 @@ ${inner}
 // demo copy (two options for the owner), kept here until the owner picks one; then they move to messages/vi.json.
 const LABEL_A = "Tóm tắt có sự hỗ trợ của AI, giáo viên đã duyệt";
 const LABEL_B = "Giáo viên đã đọc và duyệt bản tóm tắt này. Máy hỗ trợ soạn.";
-const CONFIRM_TITLE = "Thay bản nháp hiện tại?";
+// #704 PROPOSED wording (inline here; the real messages/vi.json is unchanged until the owner approves).
+const CONFIRM_TITLE = "Thay bản tóm tắt hiện tại?";
 const CONFIRM_BODY =
-  "Bản nháp bạn đã sửa sẽ mất khi viết bản mới. Bạn có thể giữ bản hiện tại.";
+  "Bản tóm tắt bạn đã sửa sẽ mất khi viết bản mới. Bạn có thể giữ bản hiện tại.";
+const OLD_CONFIRM_TITLE = s.replaceTitle;
+const OLD_CONFIRM_BODY = s.replaceBody;
+const NEW_HINT =
+  "Bản này do AI viết từ nội dung bạn đã nhập. Vui lòng đọc và sửa trước khi dùng.";
+const OLD_HINT = s.hint;
+const NEW_OFF_SAVE =
+  "Tính năng viết tóm tắt đang tắt nên chưa lưu được nhận xét này. Vui lòng xóa nhận xét ở ô trên, tự gõ lại rồi lưu.";
+const OLD_OFF_SAVE = s.offOnSave;
+const NEW_OFF_API = "Tính năng viết tóm tắt đang tắt. Vui lòng tự viết nhận xét.";
+const OLD_OFF_API = e.off;
+/** Before/after note shown on the pages that carry a #704 wording change. */
+const ba = (rows: [string, string, string][]) =>
+  `<section class="ba" aria-label="Đề xuất đổi chữ (#704)"><h2>Đề xuất đổi chữ (#704): chờ chủ trung tâm duyệt</h2>${rows
+    .map(
+      ([what, before, after]) =>
+        `<div class="ba-row"><p class="small"><b>${esc(what)}</b></p><p class="small old"><span class="tag">Hiện tại</span> ${esc(before)}</p><p class="small new"><span class="tag">Đề xuất</span> ${esc(after)}</p></div>`,
+    )
+    .join("")}</section>`;
+const BA_HINT: [string, string, string] = ["Gợi ý trên bản tóm tắt", OLD_HINT, NEW_HINT];
+const BA_REPLACE: [string, string, string][] = [
+  ["Tiêu đề hộp thoại thay bản", OLD_CONFIRM_TITLE, CONFIRM_TITLE],
+  ["Nội dung hộp thoại thay bản", OLD_CONFIRM_BODY, CONFIRM_BODY],
+];
+const BA_OFF: [string, string, string][] = [
+  ["Khi lưu mà tính năng đang tắt", OLD_OFF_SAVE, NEW_OFF_SAVE],
+  ["Lỗi từ máy chủ (API)", OLD_OFF_API, NEW_OFF_API],
+];
 const CONFIRM_YES = "Thay bằng bản mới";
 const CONFIRM_NO = "Giữ bản hiện tại";
 const FAKE_CLASS = "Lớp Tiếng Anh Thiếu nhi A1 (Mẫu)";
@@ -113,7 +141,7 @@ export const PAGES: {
     id: "draft",
     label: "3. Bản gợi ý",
     note: "“Dùng bản này” thay toàn bộ nhận xét giáo viên đã nhập ở ô phía trên bằng bản gợi ý (nhận xét cũ không còn); chưa lưu cho đến khi giáo viên bấm “Lưu báo cáo”. “Bỏ bản này” xóa bản gợi ý. Giáo viên sửa được ngay trong khung.",
-    body: report(noteField(TEACHER_NOTE, writeBtn()) + draftBox(DRAFT)),
+    body: report(noteField(TEACHER_NOTE, writeBtn()) + draftBox(DRAFT)) + ba([BA_HINT]),
   },
   {
     id: "names-removed",
@@ -121,7 +149,7 @@ export const PAGES: {
     note: "Thông báo hiện cùng bản gợi ý khi tên học viên bị thay bằng “học viên”. “Dùng bản này” thay toàn bộ nhận xét ở ô phía trên.",
     body: report(
       noteField(TEACHER_NOTE, writeBtn()) + draftBox(DRAFT_NAMES, s.namesRemoved),
-    ),
+    ) + ba([BA_HINT]),
   },
   {
     id: "error",
@@ -143,12 +171,14 @@ export const PAGES: {
   },
   {
     id: "off",
-    label: "7. Trung tâm tắt tính năng",
+    label: "7. Tính năng đang tắt",
     note:
-      "Không có nút, màn hình như hiện nay. (Nếu vẫn gọi được, lỗi hiện: “" +
-      e.off +
-      "”.)",
-    body: report(noteField(TEACHER_NOTE)),
+      "Không có nút, màn hình như hiện nay. Nếu tính năng tắt đúng lúc lưu, hoặc API vẫn nhận lệnh, lỗi hiện như bên dưới. Đề xuất #704: chữ trung tính, không nói trung tâm là người tắt (tính năng tắt từ nền tảng).",
+    body:
+      report(
+        noteField(TEACHER_NOTE) +
+          `<p class="note err" role="alert">${esc(NEW_OFF_SAVE)}</p>`,
+      ) + ba(BA_OFF),
   },
   {
     id: "parent-ai",
@@ -168,7 +198,7 @@ export const PAGES: {
     id: "parent-wording",
     kind: "parent",
     label: "10. Hai cách ghi nhãn",
-    note: "Phương án A dùng “AI” như đề nghị ban đầu, ngắn gọn. Phương án B dùng “máy” như chữ trên màn hình giáo viên (“Bản này do máy viết…”), dễ hiểu với phụ huynh chưa quen từ “AI”, nhưng dài hơn. Chọn một.",
+    note: "Phương án A dùng “AI” như đề nghị ban đầu, ngắn gọn. Phương án B dùng “máy” như chữ trên màn hình giáo viên (“Bản này do máy viết…”, đề xuất #704 đổi thành “AI”, trang 16), dễ hiểu với phụ huynh chưa quen từ “AI”, nhưng dài hơn. Chọn một.",
     body: `<div class="portal"><article class="stack"><h2>${esc(pt.teacherNote)}</h2>
 <p class="muted small">Phương án A</p><section class="stack tight card"><p class="small">${esc(DRAFT)}</p>${labelChip(LABEL_A)}</section>
 <p class="muted small">Phương án B</p><section class="stack tight card"><p class="small">${esc(DRAFT)}</p>${labelChip(LABEL_B)}</section></article></div>`,
@@ -204,11 +234,11 @@ export const PAGES: {
   {
     id: "replace-confirm",
     kind: "teacher699",
-    label: "14. Bấm “Viết tóm tắt” khi đang có bản nháp",
-    note: "Mục 3 của #699. Màn hình thật nay làm như vậy (#699), trước đó bản nháp (kể cả phần đã sửa) bị thay ngay, không hỏi: nếu giáo viên đã sửa bản nháp thì hỏi “Thay bản nháp hiện tại?”; nếu chưa sửa thì thay luôn, không hỏi. Chọn “Giữ bản hiện tại” thì không gọi máy viết; bản nháp cũ cũng được giữ nếu lần viết mới không thành công. Lưu báo cáo khi bản nháp còn mở thì hỏi: xem trang 15.",
+    label: "14. Bấm “Viết tóm tắt” khi đang có bản tóm tắt",
+    note: "Mục 3 của #699. Màn hình thật nay làm như vậy (#699), trước đó bản nháp (kể cả phần đã sửa) bị thay ngay, không hỏi: nếu giáo viên đã sửa bản tóm tắt thì hỏi “Thay bản tóm tắt hiện tại?” (chữ đề xuất #704, xem trang 16; màn hình thật còn chữ cũ “bản nháp”); nếu chưa sửa thì thay luôn, không hỏi. Chọn “Giữ bản hiện tại” thì không gọi máy viết; bản nháp cũ cũng được giữ nếu lần viết mới không thành công. Lưu báo cáo khi bản nháp còn mở thì hỏi: xem trang 15.",
     body:
       teacherPhone(noteField(TEACHER_NOTE, writeBtn()) + draftBox(DRAFT + " (đã sửa)"),
-        `<div class="scrim"></div><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="ct"><h2 id="ct">${esc(CONFIRM_TITLE)}</h2><p class="small">${esc(CONFIRM_BODY)}</p><div class="actions"><button type="button" class="btn primary">${esc(CONFIRM_YES)}</button><button type="button" class="btn">${esc(CONFIRM_NO)}</button></div></div>`),
+        `<div class="scrim"></div><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="ct"><h2 id="ct">${esc(CONFIRM_TITLE)}</h2><p class="small">${esc(CONFIRM_BODY)}</p><div class="actions"><button type="button" class="btn primary">${esc(CONFIRM_YES)}</button><button type="button" class="btn">${esc(CONFIRM_NO)}</button></div></div>`) + ba([...BA_REPLACE, BA_HINT]),
   },
   {
     id: "save-confirm",
@@ -219,6 +249,21 @@ export const PAGES: {
       noteField(TEACHER_NOTE) + draftBox(DRAFT),
       `<div class="scrim"></div><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="ct"><h2 id="ct">${esc(s.saveTitle)}</h2><p class="small">${esc(s.saveBody)}</p><div class="actions"><button type="button" class="btn primary">${esc(s.saveBack)}</button><button type="button" class="btn">${esc(s.saveWithout)}</button></div></div>`,
     ),
+  },
+  {
+    id: "wording-704",
+    kind: "teacher699",
+    label: "16. Đề xuất đổi chữ (#704)",
+    note: "ĐỀ XUẤT, chờ chủ trung tâm duyệt; chữ trên màn hình thật (messages/vi.json) chưa đổi. Ba chỗ: (1) thông báo khi tính năng viết tóm tắt đang tắt, không nói trung tâm là người tắt; (2) hộp thoại thay bản, dùng “bản tóm tắt” thay “bản nháp” cho khớp ô “Bản tóm tắt gợi ý” và hộp thoại lưu; (3) gợi ý dùng “AI” đúng từ trong bảng thuật ngữ thay cho “máy”.",
+    body: `<section class="stack tight"><h2>1. Tính năng đang tắt</h2>
+<p class="small old"><span class="tag">Hiện tại, lúc lưu</span> ${esc(OLD_OFF_SAVE)}</p><p class="small new"><span class="tag">Đề xuất, lúc lưu</span> ${esc(NEW_OFF_SAVE)}</p>
+<p class="small old"><span class="tag">Hiện tại, API</span> ${esc(OLD_OFF_API)}</p><p class="small new"><span class="tag">Đề xuất, API</span> ${esc(NEW_OFF_API)}</p></section>
+<section class="stack tight"><h2>2. Hộp thoại thay bản</h2>
+<div class="card small old"><span class="tag">Hiện tại</span><b>${esc(OLD_CONFIRM_TITLE)}</b>${esc(OLD_CONFIRM_BODY)}</div>
+<div class="card small new"><span class="tag">Đề xuất</span><b>${esc(CONFIRM_TITLE)}</b>${esc(CONFIRM_BODY)}</div>
+<p class="muted small">Nút giữ nguyên: “${esc(CONFIRM_YES)}” và “${esc(CONFIRM_NO)}”.</p></section>
+<section class="stack tight"><h2>3. Gợi ý dưới “${esc(s.draftLabel)}”</h2>
+<p class="small old"><span class="tag">Hiện tại</span> ${esc(OLD_HINT)}</p><p class="small new"><span class="tag">Đề xuất</span> ${esc(NEW_HINT)}</p></section>`,
   },
 ];
 
@@ -248,6 +293,9 @@ input,textarea{box-sizing:border-box;width:100%;padding:.625rem .75rem;border:1p
 .savebar{border-top:1px solid #cbd5e1;background:#f8fafcf2;padding:.75rem 1rem}.scrim{position:absolute;inset:0;background:#0f172a73}
 .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:.75rem .75rem 0 0;padding:1rem;display:flex;flex-direction:column;gap:.75rem}
 textarea.focus{outline:3px solid #1d4ed8;outline-offset:1px;border-color:#1d4ed8}
+.ba{border:1px dashed #b45309;background:#fffbeb;border-radius:.5rem;padding:.75rem;display:flex;flex-direction:column;gap:.5rem}.ba-row{display:flex;flex-direction:column;gap:.25rem}
+.tag{display:inline-block;margin-right:.375rem;padding:0 .375rem;border-radius:.25rem;font-size:.75rem;font-weight:600}.old .tag{background:#fee2e2;color:#7f1d1d}.new .tag{background:#dcfce7;color:#14532d}
+.card.old,.card.new{gap:.375rem}
 .note{border:1px solid;border-radius:.375rem;padding:.5rem .75rem;font-size:.875rem}.warn{border-color:#d97706;background:#fffbeb}.err{border-color:#dc2626;background:#fef2f2;color:#7f1d1d}`;
 
 /** Pages as { relative file path: html }. `base` is the demo's base path ("" or "/repo"). */
@@ -263,7 +311,7 @@ export function lessonSummaryDemoPages(base: string): Record<string, string> {
     out[`${LESSON_SUMMARY_DEMO_DIR}/${p.id}.html`] = `<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>${esc(lr.title)} – ${esc(s.write)}</title><link rel="stylesheet" href="${base}/lesson-summary-demo.css"></head>
-<body><nav>Tóm tắt buổi học bằng máy (#138, #699): màn hình giáo viên và phụ huynh. Bản thiết kế, dữ liệu mẫu, không lưu.<br>${menu}<a href="${base}/">Về trang chọn vai trò</a><p class="what">${esc(p.note)}</p></nav>
+<body><nav>Tóm tắt buổi học bằng AI (#138, #699): màn hình giáo viên và phụ huynh. Bản thiết kế, dữ liệu mẫu, không lưu.<br>${menu}<a href="${base}/">Về trang chọn vai trò</a><p class="what">${esc(p.note)}</p></nav>
 <main>${p.body}</main></body></html>
 `;
   }
