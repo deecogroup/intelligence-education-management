@@ -514,6 +514,17 @@ describe("other resources", () => {
     }
   });
 
+  it("absence review queue (issue #134): owner, branch managers and sales in their branches; accountant, HR and teachers 403", () => {
+    expect(allowed("absence_reviews", "read")).toEqual(["owner", "branch_manager", "sales"]);
+    expect(allowed("absence_reviews", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    expect(can(ctx("sales"), "write", "absence_reviews", X)).toBe(true);
+    expect(can(ctx("sales"), "write", "absence_reviews", Y)).toBe(false);
+    for (const role of ["accountant", "hr", "teacher"] as const) {
+      expect(() => authorize(ctx(role), "read", "absence_reviews"), role).toThrow(ForbiddenError);
+      expect(() => authorize(ctx(role), "write", "absence_reviews"), role).toThrow(ForbiddenError);
+    }
+  });
+
   it("message log (issue #131): the owner and branch managers read and retry, everyone else 403", () => {
     expect(allowed("message_log", "read")).toEqual(["owner", "branch_manager"]);
     expect(allowed("message_log", "write")).toEqual(["owner", "branch_manager"]);

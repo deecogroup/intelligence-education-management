@@ -80,6 +80,14 @@ export const PERMISSION_RESOURCES = [
    */
   "makeup_booking_marks",
   /**
+   * The review queue of parents' absence messages (issue #134, migration 0191): the items, the
+   * parent's messages, recording the absence and dismissing. Owner all branches, branch managers and
+   * sales their branches; accountant, HR and teachers: none (403, audited; a teacher only sees the
+   * roster flag, app_session_absence_flags). Same as the absence_conversation and inbound_message
+   * policies and app_absence_review_record().
+   */
+  "absence_reviews",
+  /**
    * The message log (issue #131, migration 0096): every message sent, held, skipped or failed
    * with its cost, its text and related record, and the one retry by hand of a failed message.
    * Owner and branch managers of the branch (read and write); accountant, HR, sales and teachers:
@@ -516,6 +524,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   },
   // Issue #131: tests/db/message-log.test.ts keeps this entry and message_select / message_update
   // (0096) in agreement for all six roles.
+  // Issue #134: tests/db/absence-review-service.test.ts keeps this entry and the database in agreement.
+  absence_reviews: {
+    read: { owner: "all", branch_manager: "branch", sales: "branch" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
+  },
   message_log: {
     read: { owner: "all", branch_manager: "branch" },
     write: { owner: "all", branch_manager: "branch" },

@@ -288,7 +288,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `absenceReport` | Báo vắng | Xin phép, đơn nghỉ | A parent reporting an absence in advance. |
 | `absentNotice` | Thông báo vắng mặt | | Automatic message when a student is marked absent without a report; "vắng mặt" is allowed in message text. |
 | `absenceFollowUp` | Hỏi thêm về báo vắng | | Message type: the question to a parent whose Zalo message about an absence is incomplete (#136). It asks for "học viên", "ngày vắng", "lý do" ("ngày nghỉ" is a center holiday). Reply buttons: the child's full name, "Nghỉ T5 07/01", the reason labels of the form, and "Mở đơn báo vắng". |
-| `reviewQueue` | Cần xử lý | Hàng đợi | Fallback queue for unclear reports. |
+| `reviewQueue` | Cần xử lý | Hàng đợi | Fallback queue for unclear reports (#134). Menu item and page: "Báo vắng cần xử lý". |
+| `unclearAbsence` | Báo vắng chưa rõ | Báo nghỉ | Flag on a roster: a parent's report still waits for staff. It marks nothing. |
+| `reviewRecord` | Ghi nhận | | Button: record the absence from a queue item. |
+| `reviewDismiss` | Bỏ qua | Xóa | Button: close a queue item without recording an absence. A conversation item needs "Lý do bỏ qua"; ordinary messages take an optional "Ghi chú". |
 | `makeUpCredit` | Lượt học bù | Credit, buổi bù | |
 | `makeUpSession` | Buổi học bù | | |
 | `makeUpSeparateLesson` | Buổi học bù riêng | Buổi bù riêng lẻ, lớp bù | A make-up lesson that is not a session of a class: a room and a teacher booked for the credit only (#126). Always "buổi học bù riêng", never "lớp bù". Tab name: "Buổi học cùng khóa" (a session of a class of the same course) / "Buổi học bù riêng". |

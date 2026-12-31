@@ -125,7 +125,8 @@
         "messageSettings": "Mẫu tin nhắn",
         "reportsPromotions": "Ưu đãi và giới thiệu",
         "ownerApprovals": "Cần duyệt",
-        "supportAccess": "Truy cập hỗ trợ"
+        "supportAccess": "Truy cập hỗ trợ",
+        "absenceReview": "Báo vắng cần xử lý"
       }
     },
     "teacher": {
@@ -1199,7 +1200,9 @@
       "range_too_long": "Mỗi lần báo vắng tối đa 62 ngày. Vui lòng tách thành nhiều lần.",
       "already_started": "Lần báo vắng này đã bắt đầu nên không xóa được.",
       "in_past": "Không ghi nhận vắng cho ngày đã qua. Vui lòng chọn từ hôm nay trở đi.",
-      "too_far_ahead": "Ngày bắt đầu quá xa. Vui lòng chọn ngày gần hơn hoặc liên hệ trung tâm."
+      "too_far_ahead": "Ngày bắt đầu quá xa. Vui lòng chọn ngày gần hơn hoặc liên hệ trung tâm.",
+      "too_old": "Chỉ ghi nhận được ngày vắng trong 31 ngày gần đây. Vui lòng chọn lại ngày.",
+      "no_sessions": "Học viên không có buổi học trong những ngày này. Vui lòng chọn lại ngày."
     },
     "portal": {
       "consent_pending": "Vui lòng xác nhận đồng ý trước khi dùng cổng thông tin."
@@ -3447,7 +3450,9 @@
     "extra": {
       "label": "Thông tin thêm",
       "none": "Chưa có"
-    }
+    },
+    "unclearAbsence": "Báo vắng chưa rõ",
+    "openReview": "Xem báo vắng cần xử lý"
   },
   "lessonReport": {
     "title": "Báo cáo buổi học",
@@ -11281,6 +11286,109 @@
     "removedToast": "Đã gỡ trường “{label}”. Giá trị của {n} học viên được giữ lại.",
     "restoredToast": "Đã dùng lại trường “{label}” cùng giá trị cũ.",
     "reordered": "Đã đổi thứ tự trường."
+  },
+  "absenceReview": {
+    "title": "Báo vắng cần xử lý",
+    "intro": "Tin nhắn của phụ huynh mà hệ thống chưa ghi nhận được. Mục chờ lâu nhất ở trên.",
+    "empty": {
+      "title": "Không có gì cần xử lý",
+      "description": "Báo vắng chưa rõ và tin nhắn chờ nhân viên đọc sẽ hiện ở đây."
+    },
+    "columns": {
+      "parent": "Phụ huynh",
+      "child": "Học viên",
+      "why": "Lý do cần xử lý",
+      "latest": "Tin nhắn mới nhất",
+      "since": "Chờ từ"
+    },
+    "unknownChild": "Chưa rõ",
+    "ordinary": "Tin nhắn chờ nhân viên đọc",
+    "count": "{count} tin nhắn",
+    "firstPage": "Về trang đầu",
+    "nextPage": "Trang sau",
+    "reviewReason": {
+      "no_answer": "Phụ huynh chưa trả lời câu hỏi",
+      "follow_ups_used": "Vẫn thiếu thông tin",
+      "no_consent": "Chưa có đồng ý nhận tin nên không hỏi được",
+      "no_child": "Phụ huynh không có học viên đang học",
+      "several_absences": "Nhiều lần vắng hoặc nhiều học viên",
+      "in_past": "Ngày vắng đã qua",
+      "session_started": "Buổi học đã bắt đầu",
+      "session_marked": "Buổi học đã được điểm danh",
+      "no_sessions": "Không có buổi học trong những ngày này",
+      "too_far_ahead": "Ngày vắng quá xa",
+      "ai_timeout": "Hệ thống đọc tin nhắn quá lâu",
+      "ai_error": "Hệ thống không đọc được tin nhắn",
+      "internal_error": "Lỗi khi xử lý tin nhắn",
+      "questions_off": "Trung tâm đã tắt tin hỏi thêm"
+    },
+    "message": {
+      "unsupported": "Ảnh, tệp hoặc tin thoại (không lưu tệp)",
+      "button": "Phụ huynh bấm nút trả lời: {parts}",
+      "buttonEmpty": "Phụ huynh bấm nút trả lời",
+      "oneDay": "ngày {date}",
+      "range": "từ {from} đến {to}"
+    },
+    "detail": {
+      "back": "Về danh sách",
+      "messages": "Tin nhắn của phụ huynh",
+      "otherMessages": "Tin nhắn khác của phụ huynh này",
+      "more": "Còn tin nhắn mới hơn chưa hiển thị.",
+      "readTitle": "Thông tin đọc được",
+      "missingTitle": "Còn thiếu",
+      "nothingRead": "Chưa đọc được thông tin nào.",
+      "nothingMissing": "Không thiếu thông tin nào.",
+      "asked": "Đã hỏi phụ huynh {count} lần.",
+      "student": "Học viên",
+      "dates": "Ngày vắng",
+      "reason": "Lý do"
+    },
+    "form": {
+      "title": "Ghi nhận báo vắng",
+      "student": "Học viên",
+      "choose": "Chọn học viên",
+      "chooseReason": "Chọn lý do",
+      "fromDate": "Từ ngày",
+      "toDate": "Đến ngày (không bắt buộc)",
+      "reason": "Lý do",
+      "note": "Ghi chú thêm (không bắt buộc)",
+      "noteOther": "Lý do cụ thể",
+      "noteHint": "Ghi chú được lưu cùng lý do vắng, nhiều người xem được hơn so với tin nhắn của phụ huynh.",
+      "sessions": "Buổi học trong những ngày đã chọn",
+      "pickDates": "Chọn học viên và ngày để xem buổi học.",
+      "noSessions": "Không có buổi học trong những ngày này.",
+      "marked": "Đã điểm danh",
+      "markedWarning": "Có buổi đã điểm danh. Ghi nhận báo vắng không đổi điểm danh đã lưu.",
+      "noConsent": "Học viên này chưa có đồng ý nhận tin nên phụ huynh sẽ không nhận tin xác nhận.",
+      "several": "Tin nhắn có nhiều lần vắng. Ở đây chỉ ghi nhận được một lần. Vui lòng ghi các lần còn lại ở trang báo vắng của học viên.",
+      "absencePage": "Trang báo vắng của {name}",
+      "noChildren": "Phụ huynh không có học viên nào thuộc chi nhánh được phân công nên chỉ có thể bỏ qua mục này.",
+      "submit": "Ghi nhận",
+      "saving": "Đang ghi nhận…"
+    },
+    "done": {
+      "recorded": "Đã ghi nhận báo vắng cho {count} buổi học.",
+      "already": "Những ngày này đã được ghi nhận trước đó.",
+      "confirmation": "Phụ huynh sẽ nhận một tin xác nhận.",
+      "noConfirmation": "Không gửi tin xác nhận vì chưa có đồng ý nhận tin.",
+      "confirmationOff": "Không gửi tin xác nhận vì trung tâm đã tắt loại tin này.",
+      "confirmationBefore": "Không gửi thêm tin xác nhận vì báo vắng này đã có tin xác nhận trước đó.",
+      "marked": "{count} buổi đã điểm danh vẫn giữ nguyên điểm danh.",
+      "openSheet": "Bảng điểm danh {name} ngày {date}"
+    },
+    "dismiss": {
+      "button": "Bỏ qua",
+      "title": "Bỏ qua mục này",
+      "conversation": "Sẽ không ghi nhận báo vắng. Vui lòng ghi lý do bỏ qua.",
+      "messages": "Sẽ không ghi nhận báo vắng.",
+      "note": "Lý do bỏ qua",
+      "noteOptional": "Ghi chú (không bắt buộc)",
+      "confirm": "Bỏ qua",
+      "cancel": "Hủy",
+      "done": "Đã bỏ qua."
+    },
+    "stale": "Mục này vừa được người khác xử lý hoặc có tin nhắn mới. Vui lòng tải lại trang.",
+    "reload": "Tải lại"
   },
   "zaloLinking": {
     "title": "Zalo",

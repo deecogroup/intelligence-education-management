@@ -160,6 +160,9 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/renewals": { action: "read", resource: "renewals" },
   "/staff/courses/[courseId]/renewal": { action: "read", resource: "renewal_rules" },
   // Message log and one message (issue #131): owner and branch managers; accountant, HR, sales and teachers are refused (AC6).
+  // Review queue of parents' absence messages (issue #134, behind FEATURE_ABSENCE_MESSAGES): owner, branch managers and sales; the others are refused.
+  "/staff/absences/review": { action: "read", resource: "absence_reviews" },
+  "/staff/absences/review/[kind]/[id]": { action: "read", resource: "absence_reviews" },
   "/staff/messages": { action: "read", resource: "message_log" },
   "/staff/messages/[messageId]": { action: "read", resource: "message_log" },
   // Messages waiting for approval (issue #130): owner and branch managers; accountant, HR, sales and teachers are refused.
@@ -227,6 +230,8 @@ const TN1A_SESSION = SEED.A.records.schedule.sessions.find((s) => s.classId === 
  * login's own profile and one of its sessions for the timetable pages (issue #40).
  */
 const DYNAMIC_FILLS: Record<string, string | string[]> = {
+  // An item that does not exist (issue #134): the roles without the permission are refused before any lookup.
+  "/staff/absences/review/[kind]/[id]": ["messages", "00000000-0000-4000-8000-000000000005"],
   // Teacher 1 (the teacher login, branches 1 and 2): the teacher's own; a branch-1 manager's.
   "/staff/teachers/[teacherId]/timetable": SEED.A.records.schedule.teachers[0].id,
   "/staff/teachers/[teacherId]/pay-rates": SEED.A.records.schedule.teachers[0].id,
@@ -492,8 +497,8 @@ test("one refused visit writes exactly one permission.denied entry, by document 
 });
 
 test("a branch-1 user with the branch cookie set to branch 2 (or another center's branch) sees only branch 1", async ({ page, baseURL, context }) => {
-  // It walks every staff page twice (about 30 s on a loaded machine, with the default 30 s limit).
-  test.setTimeout(120_000);
+  // It walks every staff page twice, so the time grows with each new page (about 2 minutes on a loaded machine).
+  test.setTimeout(240_000);
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   const [branch1, branch2] = SEED.A.branches;
   const host = new URL(centerUrl(baseURL, CENTER_A.label)).hostname;

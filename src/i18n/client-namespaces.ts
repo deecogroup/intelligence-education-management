@@ -29,6 +29,7 @@ export const CLIENT_NAMESPACES = {
   "zalo": ["zaloPage"],
   "teacher": ["assessments", "attendance", "availability", "errors", "leave", "lessonReport", "makeupScheduling", "notifications", "payRates", "placementTests", "shell", "timetable", "trials"],
   "staff": ["shell"],
+  "staff/absences": ["absenceReview", "errors", "portalAbsence"],
   "staff/approvals": ["errors", "manualDiscounts", "ownerApprovals"],
   "staff/classes": ["assessments", "attendance", "classes", "errors", "holidays", "lessonReport", "makeupScheduling", "nextLevel", "renewals", "roomCalendar", "sessionGuests", "trials", "waitingList"],
   "staff/commission": ["commissionStatements", "errors", "salesTargets"],

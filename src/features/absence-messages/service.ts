@@ -22,7 +22,6 @@ import { composeReason, REASON_CHOICES } from "@/features/portal-absence/schema"
 import {
   ABSENCE_AI_MAX_TEXT,
   ABSENCE_AI_MIN_CONFIDENCE,
-  ABSENCE_FIELDS,
   type AbsenceAiInput,
   type AbsenceAiOutput,
   type AbsenceAiResult,
@@ -37,6 +36,8 @@ import { getTenantSettings } from "@/lib/settings/read";
 import { tenantToday } from "@/lib/tenancy/today";
 import { readCandidates } from "./candidates";
 import { decideNextStep, type DecisionFacts } from "./decide";
+import { readStored } from "./draft";
+import { lockParent } from "./lock";
 import { missingFieldsText, reasonText } from "./texts";
 import {
   ABSENCE_AI_MAX_PER_DAY,
@@ -85,23 +86,8 @@ const quickReply = z.object({
   reason: z.enum(REASON_CHOICES).optional(),
 });
 
-/** `absence_conversation.extracted`, read with suspicion: only well-formed fields count. */
-const storedDraft = z.object({
-  fromDate: z.iso.date().optional().catch(undefined),
-  toDate: z.iso.date().optional().catch(undefined),
-  reason: z.enum(REASON_CHOICES).optional().catch(undefined),
-  asked: z.array(z.enum(ABSENCE_FIELDS)).optional().catch(undefined),
-});
-
-const readStored = (value: unknown): AbsenceDraft => storedDraft.catch({}).parse(value);
-
 async function rows<T>(tx: Tx, q: ReturnType<typeof sql>): Promise<T[]> {
   return (await tx.execute(q)) as unknown as T[];
-}
-
-/** One job at a time per parent, also against a second worker. Held until the transaction ends. */
-async function lockParent(tx: Tx, job: Job): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`absence:${job.tenantId}:${job.guardianId}`}, 0))`);
 }
 
 async function lockReceived(tx: Tx, guardianId: string): Promise<(Batch & { processAttempts: number })[]> {
@@ -372,7 +358,7 @@ type Phase1 = Plan | ProcessOutcome;
 
 /** Phase 1: take the messages, count the try, and decide whether the text goes to the AI. */
 async function prepare(tx: Tx, job: Job, deps: ProcessDeps, now: Date): Promise<Phase1> {
-  await lockParent(tx, job);
+  await lockParent(tx, job.tenantId, job.guardianId);
   const locked = await lockReceived(tx, job.guardianId);
   // Too old to answer (the sweep does the same): the parent would get an answer out of nowhere.
   const stale = locked.filter((m) => m.receivedAt.getTime() < now.getTime() - DAY_MS);
@@ -448,7 +434,7 @@ async function conclude(
   result: AbsenceAiResult | null,
   now: Date,
 ): Promise<ProcessOutcome> {
-  await lockParent(tx, job);
+  await lockParent(tx, job.tenantId, job.guardianId);
   const planned = new Set(plan.batch.map((m) => m.id));
   const still = (await lockReceived(tx, job.guardianId)).filter((m) => planned.has(m.id));
   const existing = await currentConversation(tx, job.guardianId, now);

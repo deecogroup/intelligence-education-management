@@ -245,6 +245,10 @@ jobs:
         # second class of one course (TN1-C) to move into. Refuses a non-localhost database; needs FEATURE_STUDENT_MOVE=on
         # (set above). The shared seed is untouched.
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-class-change-message.mts
+      - name: Add parents' absence messages that wait for staff (demo database only)
+        # #134: the shared seed has no incoming message, so the review queue would be empty. This adds four fake
+        # families and reads their messages with the real job and the fake AI, in the throwaway database only.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-absence-review.mts
       - name: Invite the parents who are due to follow the center on Zalo (demo database only)
         # #137: runs the zalo.invites job and the delivery job once with the fake channel, so /staff/messages lists the
         # "Mời theo dõi Zalo" messages with their text. Refuses a non-localhost database; needs FEATURE_ZALO_LINKING=on

@@ -74,6 +74,8 @@ export type ReviewItem = {
   /** What was read with certainty; fills the form in. */
   extracted: { studentId: string | null; fromDate: string | null; toDate: string | null; reason: ReasonChoice | null };
   missing: AbsenceField[];
+  /** More than ABSENCE_REVIEW_MAX_MESSAGES: only the oldest are shown (and closed with the item). */
+  hasMore: boolean;
   /** The parent's children at the user's branches. Empty: the item can only be dismissed. */
   children: ReviewChild[];
 };
@@ -108,6 +110,11 @@ export type RecordFromReviewResult = {
   alreadyRecorded: boolean;
   lessonCount: number;
   markedCount: number;
+  /**
+   * `off`: the center switched this message type off; `already_filed`: the report had a confirmation to this parent
+   * before. Consent is apart (ReviewChild.messagesConsent).
+   */
+  confirmation: "filed" | "off" | "already_filed";
 };
 
 export type ReviewReadDeps = { tx?: Tx; request?: PageViewRequest };

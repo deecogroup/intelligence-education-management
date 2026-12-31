@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckCheckIcon, MessageSquarePlusIcon, RotateCwIcon } from "lucide-react";
+import { CheckCheckIcon, CircleHelpIcon, MessageSquarePlusIcon, RotateCwIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useMemo, useRef, useState, useTransition } from "react";
@@ -94,6 +95,43 @@ function ExtraList({ extras, studentId, className }: { extras: SheetExtras | nul
         </li>
       ))}
     </ul>
+  );
+}
+
+/** "Báo vắng chưa rõ" (#134): text and icon, not color alone. It marks nothing. */
+function UnclearTag({ className }: { className?: string }) {
+  const t = useTranslations("attendance");
+  return (
+    <Badge variant="warning" className={cn("gap-1", className)} data-testid="attendance-unclear">
+      <CircleHelpIcon aria-hidden className="size-3" />
+      {t("unclearAbsence")}
+    </Badge>
+  );
+}
+
+/** The queue link for those who may work it, and with `names` the flagged students (a read-only sheet may list no rows). */
+function UnclearNotice({ sheet, names = false }: { sheet: AttendanceSheet; names?: boolean }) {
+  const t = useTranslations("attendance");
+  const flagged = sheet.rows.filter((r) => r.unclearAbsence);
+  if (flagged.length === 0 || (!names && !sheet.canReviewAbsences)) return null;
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-warning bg-warning/10 p-3 text-sm" data-testid="attendance-unclear-notice">
+      {names && (
+        <ul className="flex flex-col gap-1">
+          {flagged.map((r) => (
+            <li key={r.studentId} className="flex flex-wrap items-center gap-2">
+              <span className="font-medium break-words">{r.fullName}</span>
+              <UnclearTag />
+            </li>
+          ))}
+        </ul>
+      )}
+      {sheet.canReviewAbsences && (
+        <Link href="/staff/absences/review" className="inline-flex min-h-touch items-center self-start font-medium underline underline-offset-4 md:min-h-0">
+          {t("openReview")}
+        </Link>
+      )}
+    </div>
   );
 }
 
@@ -252,6 +290,7 @@ function EditableSheet({ sheet, aboveBottomNav, extras }: { sheet: AttendanceShe
           {t("afterWindow", at(sheet.window.lastEditAt))}
         </p>
       )}
+      <UnclearNotice sheet={{ ...sheet, rows }} />
       {awaitingTaught && (
         <p className="rounded-md bg-muted p-3 text-sm" role="status" data-testid="attendance-not-taught">
           {startsLater ? t("notTaughtYet", { time: sheet.session.startTime }) : t("pendingTaught")}
@@ -313,6 +352,7 @@ function EditableSheet({ sheet, aboveBottomNav, extras }: { sheet: AttendanceShe
                             {t("announcedAbsence")}
                           </Badge>
                         )}
+                        {r.unclearAbsence && <UnclearTag className="ml-2 align-middle" />}
                       </span>
                       <span className="text-xs max-sm:text-sm text-muted-foreground tabular-nums">{r.studentCode}</span>
                       <ExtraList extras={extras} studentId={r.studentId} className="mt-0.5" />
@@ -591,6 +631,7 @@ function ReadOnlySheet({ sheet, extras }: { sheet: AttendanceSheet; extras: Shee
           {note}
         </p>
       )}
+      <UnclearNotice sheet={sheet} names />
       {sheet.rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("rosterEmpty")}</p>
       ) : !anyRecorded ? (

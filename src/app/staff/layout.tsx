@@ -18,6 +18,7 @@ import { IMPORT_NAV_SEGMENTS, importNavPlacement } from "@/features/import/link"
 import { importLinkKindsFor } from "@/features/import/runtime";
 import { supportAccessEnabled } from "@/features/support-access/center/flag";
 import { requireStaff } from "@/lib/auth";
+import { absenceMessagesEnabled } from "@/lib/messaging/absence-messages-flag";
 import { NAV } from "@/components/shells/nav-config";
 import { permissionHiddenSegments } from "@/components/shells/staff-nav-visibility";
 import type { PermissionResource } from "@/lib/permissions/map";
@@ -64,6 +65,8 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   }
   // Teacher availability grid (issue #103): behind its flag; a teacher's own scope has no grid (their editor is /teacher/availability).
   if ((session.role === "teacher" || !teacherAvailabilityEnabled()) && !hiddenSegments.includes("teachers/availability")) hiddenSegments.push("teachers/availability");
+  // Review queue of parents' absence messages (issue #134): behind FEATURE_ABSENCE_MESSAGES.
+  if (!absenceMessagesEnabled() && !hiddenSegments.includes("absences/review")) hiddenSegments.push("absences/review");
   // Approvals of manual discounts (issue #147): behind FEATURE_MANUAL_DISCOUNTS.
   if (!manualDiscountsEnabled() && !hiddenSegments.includes("approvals")) hiddenSegments.push("approvals");
   // Reports > Promotions (issue #166): behind FEATURE_PROMOTION_REPORTS.

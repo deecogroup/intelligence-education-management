@@ -37,6 +37,8 @@ export const ERROR_CODES = [
   "absences.already_started",
   "absences.in_past",
   "absences.too_far_ahead",
+  "absences.too_old",
+  "absences.no_sessions",
   // Portal (#97): the parent has not answered the consent screen yet
   "portal.consent_pending",
   "syllabus.lesson_taught",
@@ -526,6 +528,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "absences.already_started": 409,
   "absences.in_past": 422,
   "absences.too_far_ahead": 422,
+  "absences.too_old": 422,
+  "absences.no_sessions": 422,
   "portal.consent_pending": 422,
   "syllabus.lesson_taught": 409,
   "syllabus.invalid_link": 422,

@@ -13,6 +13,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   // Lead pipeline (issue #108): the student-records roles; HR and teachers are refused (403).
   leads: { action: "read", resource: "leads" },
   students: { action: "read", resource: "students" },
+  // Review queue of parents' absence messages (issue #134, behind FEATURE_ABSENCE_MESSAGES): owner, branch managers and sales.
+  "absences/review": { action: "read", resource: "absence_reviews" },
   // Import entry (issue #646): menu links to /staff/students/import, placed under Students, Teachers or Tuition by role. Not a section of its own: the menu
   // check is the combined "may import any kind" rule (src/features/import/link.ts), so it must not inherit the students permission (HR lacks it); the wizard page checks the rights.
   "students/import": null,
