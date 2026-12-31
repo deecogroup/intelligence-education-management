@@ -212,6 +212,7 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 699, path: "/design/138/focus-after", role: "owner", viewport: "phone" },
   { issue: 699, path: "/design/138/replace-confirm", role: "owner", viewport: "phone" },
   { issue: 699, path: "/design/138/save-confirm", role: "owner", viewport: "phone" },
+  { issue: 704, path: "/design/138/wording-704", role: "owner", viewport: "phone" },
   { issue: 175, path: "/design/175/portal-more", role: "parent", viewport: "phone" },
   { issue: 175, path: "/design/175/portal-consent", role: "parent", viewport: "phone" },
   { issue: 175, path: "/design/175/portal-consent-confirm", role: "parent", viewport: "phone" },
