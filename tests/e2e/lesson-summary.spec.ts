@@ -261,15 +261,15 @@ test("saving with a draft open asks first: go back keeps everything, save withou
   await expect(page.getByTestId("lesson-summary-draft")).toBeVisible();
   await page.getByTestId("lesson-report-save").click();
   const confirm = page.getByTestId("lesson-summary-save-confirm");
-  await expect(confirm.getByRole("heading", { name: "Còn một bản nháp chưa dùng" })).toBeVisible();
+  await expect(confirm.getByRole("heading", { name: "Còn một bản tóm tắt chưa dùng" })).toBeVisible();
   await shot(page, info, "save-confirm");
-  await confirm.getByRole("button", { name: "Quay lại xem bản nháp" }).click();
+  await confirm.getByRole("button", { name: "Quay lại xem bản tóm tắt" }).click();
   await expect(confirm).toHaveCount(0);
   await expect(page.getByTestId("lesson-summary-draft")).toBeVisible();
   expect(await lessonReportOf(SEED.A, sessionId)).toBeNull();
 
   await page.getByTestId("lesson-report-save").click();
-  await confirm.getByRole("button", { name: "Lưu không kèm bản nháp" }).click();
+  await confirm.getByRole("button", { name: "Lưu không kèm bản tóm tắt" }).click();
   await expect(page.getByText("Đã lưu báo cáo buổi học.")).toBeVisible();
   await expect.poll(async () => (await lessonReportOf(SEED.A, sessionId))?.teacher_note).toBe(NOTE);
 });

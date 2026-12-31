@@ -205,10 +205,20 @@ export const PAGES: {
     id: "replace-confirm",
     kind: "teacher699",
     label: "14. Bấm “Viết tóm tắt” khi đang có bản nháp",
-    note: "Mục 3 của #699. Màn hình thật nay làm như vậy (#699), trước đó bản nháp (kể cả phần đã sửa) bị thay ngay, không hỏi: nếu giáo viên đã sửa bản nháp thì hỏi “Thay bản nháp hiện tại?”; nếu chưa sửa thì thay luôn, không hỏi. Chọn “Giữ bản hiện tại” thì không gọi máy viết; bản nháp cũ cũng được giữ nếu lần viết mới không thành công. Lưu báo cáo khi bản nháp còn mở thì hỏi “Còn một bản nháp chưa dùng”: “Quay lại xem bản nháp” hoặc “Lưu không kèm bản nháp” (chữ ở màn hình thật, chưa có trang riêng).",
+    note: "Mục 3 của #699. Màn hình thật nay làm như vậy (#699), trước đó bản nháp (kể cả phần đã sửa) bị thay ngay, không hỏi: nếu giáo viên đã sửa bản nháp thì hỏi “Thay bản nháp hiện tại?”; nếu chưa sửa thì thay luôn, không hỏi. Chọn “Giữ bản hiện tại” thì không gọi máy viết; bản nháp cũ cũng được giữ nếu lần viết mới không thành công. Lưu báo cáo khi bản nháp còn mở thì hỏi: xem trang 15.",
     body:
       teacherPhone(noteField(TEACHER_NOTE, writeBtn()) + draftBox(DRAFT + " (đã sửa)"),
         `<div class="scrim"></div><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="ct"><h2 id="ct">${esc(CONFIRM_TITLE)}</h2><p class="small">${esc(CONFIRM_BODY)}</p><div class="actions"><button type="button" class="btn primary">${esc(CONFIRM_YES)}</button><button type="button" class="btn">${esc(CONFIRM_NO)}</button></div></div>`),
+  },
+  {
+    id: "save-confirm",
+    kind: "teacher699",
+    label: "15. Lưu báo cáo khi còn bản tóm tắt chưa dùng",
+    note: "Mục 3 của #699. Giáo viên bấm “Lưu báo cáo” khi bản tóm tắt gợi ý vẫn mở (chưa bấm “Dùng bản này” hay “Bỏ bản này”): hỏi lại trước khi lưu, vì bản gợi ý sẽ không được lưu cùng báo cáo. “Quay lại xem bản tóm tắt” là nút chính, đưa về bản gợi ý; “Lưu không kèm bản tóm tắt” lưu báo cáo như đang có ở ô nhận xét. Màn hình thật nay làm như vậy (#699).",
+    body: teacherPhone(
+      noteField(TEACHER_NOTE) + draftBox(DRAFT),
+      `<div class="scrim"></div><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="ct"><h2 id="ct">${esc(s.saveTitle)}</h2><p class="small">${esc(s.saveBody)}</p><div class="actions"><button type="button" class="btn primary">${esc(s.saveBack)}</button><button type="button" class="btn">${esc(s.saveWithout)}</button></div></div>`,
+    ),
   },
 ];
 
