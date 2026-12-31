@@ -9,7 +9,7 @@
 | Sent when | A parent's Zalo message about an absence does not say which student, which days or why (#136, ADR 0030); at most two per conversation. |
 | Related record | `absence_conversation` |
 | Audience | Guardian only (the parent consents). |
-| Stored as | `message_template_default` rows for `zalo` and `sms`, synced by `pnpm db:migrate` |
+| Stored as | `message_template_default` row for `zalo` (no SMS), synced by `pnpm db:migrate` |
 
 ## Zalo ZNS
 
@@ -23,16 +23,14 @@ Trân trọng,
 
 ## SMS
 
-```text
-{ten_trung_tam}: Tin nhắn báo vắng còn thiếu {thong_tin_thieu}. Vui lòng trả lời tin nhắn Zalo của trung tâm.
-```
+None: this message goes by Zalo only.
 
 ## Parameters
 
 | Parameter | Kind | Max length | Used in | Meaning | Example (fake) |
 |---|---|---|---|---|---|
-| `{thong_tin_thieu}` | phrase | 30 | Zalo, SMS | What an absence message does not say yet, put together by the job (question about an absence): "học viên", "ngày vắng" and "lý do", in that order ("ngày vắng và lý do"). Read after "cần biết thêm:". | ngày vắng và lý do |
-| `{ten_trung_tam}` | name | 30 | Zalo, SMS | The center's name as entered in tenant settings. | Trung tâm Mẫu A |
+| `{thong_tin_thieu}` | phrase | 30 | Zalo | What an absence message does not say yet, put together by the job (question about an absence): "học viên", "ngày vắng" and "lý do", in that order ("ngày vắng và lý do"). Read after "cần biết thêm:". | ngày vắng và lý do |
+| `{ten_trung_tam}` | name | 30 | Zalo | The center's name as entered in tenant settings. | Trung tâm Mẫu A |
 
 ## Example (fake data)
 
@@ -44,17 +42,12 @@ Trân trọng,
 Trung tâm Mẫu A
 ```
 
-```text
-Trung tâm Mẫu A: Tin nhắn báo vắng còn thiếu ngày vắng và lý do. Vui lòng trả lời tin nhắn Zalo của trung tâm.
-```
-
 ## Length
 
 - Zalo: 236 characters with every parameter at its maximum (limit 400); example 209.
-- SMS: 137 characters, 3 segments with every parameter at its maximum (limit 4); example 110 characters, 2 segments.
 
 ## Open points
 
-- Sent only as a Zalo answer to the parent who wrote, never by SMS: an SMS has no buttons and cannot be answered. The SMS text exists because every type has one.
+- Zalo only, no SMS text: an SMS has no buttons and cannot be answered (ADR 0030 §6). Sent as a direct answer to the parent who wrote, so no Zalo template id is needed.
 - Never names a student: the message may be asking which one. The buttons are added by the worker and are not part of the text.
 - The missing fields use the absence words ("ngày vắng"), not "ngày nghỉ", which is a center holiday (glossary).

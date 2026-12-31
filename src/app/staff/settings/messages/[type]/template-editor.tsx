@@ -26,12 +26,15 @@ export function TemplateEditor({
   text,
   params,
   zaloOnly = false,
+  replyOnly = false,
 }: {
   type: MessageType;
   text: ChannelText;
   params: readonly TemplateParamName[];
   /** The type has no SMS text: without a Zalo template id nothing is sent. */
   zaloOnly?: boolean;
+  /** A direct answer to a parent's Zalo message: no Zalo template id to enter. */
+  replyOnly?: boolean;
 }) {
   const channel: MessageTemplateChannel = text.channel;
   const t = useTranslations("messageSettings.editor");
@@ -173,7 +176,11 @@ export function TemplateEditor({
         {channel === "sms" ? <p className="text-sm text-muted-foreground">{t("noLinkInSms")}</p> : null}
       </div>
 
-      {channel === "zalo" ? (
+      {replyOnly ? (
+        <p className="text-sm text-muted-foreground" data-testid="editor-reply-only">
+          {t("replyOnlyNote")}
+        </p>
+      ) : channel === "zalo" ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={zaloIdId}>{t("zaloId")}</Label>
           <Input id={zaloIdId} value={zaloId} onChange={(e) => setZaloId(e.target.value)} disabled={pending} maxLength={64} autoComplete="off" aria-invalid={idInvalid ? true : undefined} data-testid="editor-zalo-id" />

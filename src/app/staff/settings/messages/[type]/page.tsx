@@ -11,6 +11,7 @@ import { AUTOMATIC_ONLY_MESSAGE_TYPES, MESSAGE_TYPES, type MessageType } from "@
 import { getMessageTypeSettings, listTemplateRevisions } from "@/features/message-templates/service";
 import { requireStaff } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format/date";
+import { isZaloReplyOnly } from "@/lib/messaging/templates/catalog";
 import { checkPageAccess } from "@/lib/permissions";
 import { TUITION_REMINDER_TYPES } from "@/lib/settings";
 import { tenantToday } from "@/lib/tenancy/today";
@@ -80,7 +81,7 @@ async function MessageTypeSettingsPageContent({ params }: Pick<PageProps<"/staff
       </Card>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <TemplateEditor key={`zalo-${m.zalo.overrideRevision ?? 0}`} type={m.type} text={m.zalo} params={m.params} zaloOnly={m.sms === null} />
+        <TemplateEditor key={`zalo-${m.zalo.overrideRevision ?? 0}`} type={m.type} text={m.zalo} params={m.params} zaloOnly={m.sms === null} replyOnly={isZaloReplyOnly(m.type)} />
         {m.sms ? <TemplateEditor key={`sms-${m.sms.overrideRevision ?? 0}`} type={m.type} text={m.sms} params={m.params} /> : null}
       </div>
 
@@ -108,7 +109,7 @@ async function MessageTypeSettingsPageContent({ params }: Pick<PageProps<"/staff
                     </span>
                   </div>
                   <p className="break-words whitespace-pre-wrap text-muted-foreground">{h.body}</p>
-                  {h.channel === "zalo" ? <p className="text-xs text-muted-foreground">{h.zaloTemplateId ? tl("zaloIdShown", { id: h.zaloTemplateId }) : tl("zaloIdNone")}</p> : null}
+                  {h.channel === "zalo" && !isZaloReplyOnly(m.type) ? <p className="text-xs text-muted-foreground">{h.zaloTemplateId ? tl("zaloIdShown", { id: h.zaloTemplateId }) : tl("zaloIdNone")}</p> : null}
                 </li>
               ))}
             </ul>

@@ -102,9 +102,9 @@ export const MESSAGE_TEMPLATE_SOURCES = [
       "Vui lòng chọn một nút bên dưới hoặc trả lời tin nhắn này.",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Tin nhắn báo vắng còn thiếu {thong_tin_thieu}. Vui lòng trả lời tin nhắn Zalo của trung tâm.",
+    sms: null,
     notes: [
-      "Sent only as a Zalo answer to the parent who wrote, never by SMS: an SMS has no buttons and cannot be answered. The SMS text exists because every type has one.",
+      "Zalo only, no SMS text: an SMS has no buttons and cannot be answered (ADR 0030 §6). Sent as a direct answer to the parent who wrote, so no Zalo template id is needed.",
       "Never names a student: the message may be asking which one. The buttons are added by the worker and are not part of the text.",
       "The missing fields use the absence words (\"ngày vắng\"), not \"ngày nghỉ\", which is a center holiday (glossary).",
     ],
@@ -407,6 +407,11 @@ export const TEMPLATE_CHANNELS: readonly TemplateChannel[] = MESSAGE_TEMPLATE_CH
 /** Whether the type has built-in texts, and so settings: not a draft. */
 export function isSeededType(type: MessageTemplateSource["type"]): type is MessageType {
   return (MESSAGE_TYPES as readonly string[]).includes(type);
+}
+
+/** Types sent only as a direct answer to a parent's own Zalo message: no registered Zalo template, so no id. */
+export function isZaloReplyOnly(type: MessageTemplateSource["type"]): boolean {
+  return type === "absence_follow_up";
 }
 
 /** Whether the type also goes by SMS. False for a Zalo-only type: no SMS text, setting screen or SMS send. */

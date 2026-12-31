@@ -100,4 +100,8 @@ test("which child, a button, one confirmation and the absence on the student pag
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/settings/messages/absence_follow_up"));
   await expect(page.getByTestId("setting-enabled")).toBeVisible();
   await expect(page.getByTestId("setting-mode")).toHaveCount(0);
+  // Never by SMS and no Zalo template id, so neither is offered.
+  await expect(page.getByTestId("editor-zalo").getByTestId("editor-reply-only")).toBeVisible();
+  await expect(page.getByTestId("editor-zalo-id")).toHaveCount(0);
+  await expect(page.getByTestId("editor-sms")).toHaveCount(0);
 });

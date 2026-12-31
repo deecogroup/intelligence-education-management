@@ -135,16 +135,26 @@ describe("redactForAi", () => {
     "9;1;2;3;4;5;6;7;8",
     "9 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8",
     "００００１２３４５６",
+    "1,2,3,4,5,6,7,8,9",
+    "9,1,2,3,4,5,16",
+    "3, 5, 2, 7, 11, 4, 9",
+    "9, 12, 12, 13, 14",
+    "30, 31, 1, 2, 30, 31, 1",
   ])("removes the phone number %s", (phone) => {
     const out = redactForAi(`Gọi ${phone} nhé, con nghỉ mai`);
     expect(out).toBe("Gọi nhé, con nghỉ mai");
+  });
+
+  // A limit of the filter: two-digit groups that go up are written exactly like days, so they stay.
+  it("cannot tell a number in rising pairs from a list of days", () => {
+    expect(redactForAi("Gọi 9,12,13,14,15")).toBe("Gọi 9,12,13,14,15");
   });
 
   it("removes links and email addresses", () => {
     expect(redactForAi("Xem https://example.invalid/a?b=1 và www.example.invalid hoặc vidu.example.com/x, thư phuhuynh@example.invalid nhé")).toBe("Xem và hoặc thư nhé");
   });
 
-  it.each(["Nghỉ từ 04/01/2027 đến 06/01/2027", "Nghỉ 04/01 - 06/01", "Nghỉ 4-1-2027 5-1-2027", "Nghỉ thứ 5, lớp 3A, 17h30", "Nghỉ ngày 12, 13, 14", "Nghỉ ngày 12, 13, 14, 15", "Nghỉ 28, 29, 30, 31/12/2027", "Nghỉ 04/01, 05/01, 06/01", "Nghỉ 4/1,5/1,6/1,7/1", "Nghỉ 12-15, 18, 19/01", "Nghỉ 04/01; 05/01; 06/01", "Lớp 17:30-19:00", "Lớp 17:30 - 19:00, 20:00", "Nghỉ 17:30 04/01/2027", "Nghỉ 04/01 (17:30)", "Thứ 3: 12/1, 13/1, 14/1", "Nghỉ 1, 2, 3, 4, 5, 6, 7, 8/1", "Nghỉ 30, 31, 1, 2, 3/1/2027"])("keeps %s", (text) => {
+  it.each(["Nghỉ từ 04/01/2027 đến 06/01/2027", "Nghỉ 04/01 - 06/01", "Nghỉ 4-1-2027 5-1-2027", "Nghỉ thứ 5, lớp 3A, 17h30", "Nghỉ ngày 12, 13, 14", "Nghỉ ngày 12, 13, 14, 15", "Nghỉ 28, 29, 30, 31/12/2027", "Nghỉ 04/01, 05/01, 06/01", "Nghỉ 4/1,5/1,6/1,7/1", "Nghỉ 12-15, 18, 19/01", "Nghỉ 04/01; 05/01; 06/01", "Lớp 17:30-19:00", "Lớp 17:30 - 19:00, 20:00", "Nghỉ 17:30 04/01/2027", "Nghỉ 04/01 (17:30)", "Thứ 3: 12/1, 13/1, 14/1", "Nghỉ 1, 2, 3, 4, 5, 6, 7, 8/1", "Nghỉ 30, 31, 1, 2, 3/1/2027", "Nghỉ 28, 29, 30, 31, 1, 2 nhé", "Nghỉ 5, 12, 19, 26 tháng này", "Nghỉ ngày 1, 2, 3, 4, 5, 6, 7, 8, 9", "nghi ngay: 1,2,3,4,5,6,7,8", "Nghỉ 14/1, 7/1, 21/1, 5, 6, 8", "Lớp 17:30, 18:00, 19:15"])("keeps %s", (text) => {
     expect(redactForAi(text)).toBe(text);
   });
 });
