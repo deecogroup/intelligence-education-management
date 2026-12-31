@@ -53,11 +53,46 @@ const report = (
 ${inner}
 <button type="button" class="btn primary save">${esc(lr.save)}</button>`;
 
+// #699 follow-up: how a parent sees a note written with AI help, and the teacher phone fixes. Words of the label are
+// demo copy (two options for the owner), kept here until the owner picks one; then they move to messages/vi.json.
+const LABEL_A = "Tóm tắt có sự hỗ trợ của AI, giáo viên đã duyệt";
+const LABEL_B = "Giáo viên đã đọc và duyệt bản tóm tắt này. Máy hỗ trợ soạn.";
+const CONFIRM_TITLE = "Thay bản nháp hiện tại?";
+const CONFIRM_BODY =
+  "Bản nháp bạn đã sửa sẽ mất khi viết bản mới. Bạn có thể giữ bản hiện tại.";
+const CONFIRM_YES = "Thay bằng bản mới";
+const CONFIRM_NO = "Giữ bản hiện tại";
+const FAKE_CLASS = "Lớp Tiếng Anh Thiếu nhi A1 (Mẫu)";
+const FAKE_CHILD = "Bé Nguyễn Văn Mẫu";
+const pt = messages.portalLessons.detail as Record<string, string>;
+const tp = messages.lessonReport.part as Record<string, string>;
+
+const labelChip = (text: string) =>
+  `<p class="ai-label"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/></svg><span>${esc(text)}</span></p>`;
+const parentLesson = (label: string) => `<div class="portal">
+<div class="child"><span class="muted small">${esc(messages.portalHome.summary.switcherLabel)}</span><span class="pill">${esc(FAKE_CHILD)} ▾</span></div>
+<article class="stack">
+<div class="stack tight"><span class="back-link muted small">← ${esc(pt.back)}</span>
+<h1 class="big">${esc(TOPIC)}</h1>
+<p class="muted small">${esc(LESSON)}</p>
+<p class="small"><b>05/01/2027</b> · 18:00 · ${esc(FAKE_CLASS)}</p>
+<p class="small"><span class="muted">${esc(pt.attendance)}:</span> <span class="badge ok">${esc(messages.attendance.status.present)}</span></p></div>
+<section class="stack tight"><h2>${esc(pt.covered)}</h2><dl class="small"><dt class="muted">${esc(tp.vocabulary)}</dt><dd>đồ ăn, thức uống: bread, milk, rice, juice</dd><dt class="muted">${esc(tp.grammar)}</dt><dd>Câu hỏi “Bạn thích ăn gì?”</dd></dl></section>
+<section class="stack tight"><h2>${esc(pt.teacherNote)}</h2><p class="small" data-testid="portal-lesson-note">${esc(DRAFT)}</p>${label}</section>
+<section class="stack tight"><h2>${esc(pt.exercises)}</h2><div class="card small"><b>Ôn từ vựng trang 24</b><b>${esc(pt.due.replace("{date}", "08/01/2027"))}</b></div></section>
+</article>
+<div class="bottom" role="navigation" aria-label="Điều hướng"><span>Trang chủ</span><span>Lịch học</span><span class="on">Học tập</span><span>Tôi</span></div></div>`;
+
+const teacherPhone = (inner: string, over = "") =>
+  `<div class="phone"><div class="scrolled">${inner}</div>${over}<div class="savebar"><button type="button" class="btn primary save">${esc(lr.save)}</button></div></div>`;
+
 export const PAGES: {
   id: string;
   label: string;
   note: string;
   body: string;
+  /** Pages added for #699: `parent` pages have no teacher button; `wide` ones use the wider column. */
+  kind?: "parent" | "teacher699";
 }[] = [
   {
     id: "button",
@@ -115,6 +150,66 @@ export const PAGES: {
       "”.)",
     body: report(noteField(TEACHER_NOTE)),
   },
+  {
+    id: "parent-ai",
+    kind: "parent",
+    label: "8. Phụ huynh xem (có nhãn AI)",
+    note: "Phụ huynh (và học viên) xem bài học như màn hình thật /portal/learning/…: nhãn nhỏ, màu nhạt, nằm ngay dưới nhận xét của giáo viên, không có nút bấm, không chiếm chỗ. Chữ nhãn: phương án A. Hiện nay màn hình thật chưa có nhãn.",
+    body: parentLesson(labelChip(LABEL_A)),
+  },
+  {
+    id: "parent-manual",
+    kind: "parent",
+    label: "9. Phụ huynh xem (nhận xét tự gõ)",
+    note: "Giáo viên tự gõ nhận xét, không dùng “Viết tóm tắt”: không có nhãn, màn hình giống hiện nay.",
+    body: parentLesson("").replace(esc(DRAFT), esc(TEACHER_NOTE)),
+  },
+  {
+    id: "parent-wording",
+    kind: "parent",
+    label: "10. Hai cách ghi nhãn",
+    note: "Phương án A dùng “AI” như đề nghị ban đầu, ngắn gọn. Phương án B dùng “máy” như chữ trên màn hình giáo viên (“Bản này do máy viết…”), dễ hiểu với phụ huynh chưa quen từ “AI”, nhưng dài hơn. Chọn một.",
+    body: `<div class="portal"><article class="stack"><h2>${esc(pt.teacherNote)}</h2>
+<p class="muted small">Phương án A</p><section class="stack tight card"><p class="small">${esc(DRAFT)}</p>${labelChip(LABEL_A)}</section>
+<p class="muted small">Phương án B</p><section class="stack tight card"><p class="small">${esc(DRAFT)}</p>${labelChip(LABEL_B)}</section></article></div>`,
+  },
+  {
+    id: "scroll-draft",
+    kind: "teacher699",
+    label: "11. Điện thoại: bản nháp luôn thấy được",
+    note: "Mục 1 của #699. Sau khi viết xong, trang tự cuộn để cả bản nháp hiện phía trên thanh “Lưu báo cáo” (thanh cố định ở đáy màn hình). Hiện nay thanh này có thể che bản nháp. Nút “Dùng bản này” và “Bỏ bản này” nằm trên thanh, không bị che.",
+    body: teacherPhone(
+      noteField(TEACHER_NOTE) + draftBox(DRAFT),
+    ),
+  },
+  {
+    id: "scroll-error",
+    kind: "teacher699",
+    label: "12. Điện thoại: lỗi luôn thấy được",
+    note: "Mục 1 của #699. Khi không viết được, trang cuộn để dòng lỗi hiện phía trên thanh “Lưu báo cáo”, người đọc thấy ngay mà không phải kéo.",
+    body: teacherPhone(
+      noteField(TEACHER_NOTE, writeBtn()) +
+        `<p class="note err" role="alert">${esc(e.unavailable)}</p>`,
+    ),
+  },
+  {
+    id: "focus-after",
+    kind: "teacher699",
+    label: "13. Sau “Dùng bản này” / “Bỏ bản này”",
+    note: "Mục 2 của #699, mô tả trạng thái. Bản nháp đóng lại và con trỏ về ô nhận xét (viền nổi, người dùng bàn phím và đọc màn hình gõ tiếp được ngay). Hiện nay con trỏ mất vì nút vừa bấm biến mất. Sau “Dùng bản này” ô chứa bản vừa nhận; sau “Bỏ bản này” ô giữ nhận xét cũ.",
+    body: report(
+      noteField(DRAFT, writeBtn()).replace("<textarea", '<textarea class="focus" autofocus'),
+    ),
+  },
+  {
+    id: "replace-confirm",
+    kind: "teacher699",
+    label: "14. Bấm “Viết tóm tắt” khi đang có bản nháp",
+    note: "Mục 3 của #699. Hiện nay bản nháp (kể cả phần giáo viên đã sửa) bị thay ngay, không hỏi. Đề xuất: nếu giáo viên đã sửa bản nháp thì hỏi “Thay bản nháp hiện tại?”; nếu chưa sửa thì thay luôn, không hỏi. Chọn “Giữ bản hiện tại” thì không gọi máy viết.",
+    body:
+      teacherPhone(noteField(TEACHER_NOTE, writeBtn()) + draftBox(DRAFT + " (đã sửa)"),
+        `<div class="scrim"></div><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="ct"><h2 id="ct">${esc(CONFIRM_TITLE)}</h2><p class="small">${esc(CONFIRM_BODY)}</p><div class="actions"><button type="button" class="btn primary">${esc(CONFIRM_YES)}</button><button type="button" class="btn">${esc(CONFIRM_NO)}</button></div></div>`),
+  },
 ];
 
 const CSS = `body{margin:0;font-family:system-ui,sans-serif;background:#475569;color:#0f172a}
@@ -132,6 +227,17 @@ input,textarea{box-sizing:border-box;width:100%;padding:.625rem .75rem;border:1p
 .spin{width:1rem;height:1rem;border:2px solid #93c5fd;border-top-color:#1d4ed8;border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
 .draft{display:flex;flex-direction:column;gap:.625rem;background:#eff6ff;border:1px solid #93c5fd;border-radius:.5rem;padding:.75rem}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem}.actions .btn{flex:1 1 9rem}
+.portal{display:flex;flex-direction:column;gap:1rem}.stack{display:flex;flex-direction:column;gap:1.25rem}.stack.tight{gap:.5rem}
+.child{display:flex;flex-direction:column;gap:.25rem}.pill{align-self:flex-start;min-height:2.75rem;display:inline-flex;align-items:center;padding:0 .875rem;border:1px solid #94a3b8;border-radius:999px;background:#fff}
+.big{font-size:1.25rem}dd{margin:0 0 .5rem}dl{margin:0}.card{border:1px solid #cbd5e1;border-radius:.5rem;background:#fff;padding:.75rem;display:flex;flex-direction:column;gap:.25rem}
+.badge{display:inline-block;padding:.125rem .5rem;border-radius:999px;font-size:.8125rem}.badge.ok{background:#dcfce7;color:#14532d}
+.ai-label{display:flex;gap:.375rem;align-items:flex-start;font-size:.8125rem;line-height:1.35;color:#475569}.ico.sm{width:.875rem;height:.875rem;flex:none;margin-top:.125rem;color:#6366f1}
+.bottom{display:flex;justify-content:space-around;border-top:1px solid #cbd5e1;padding-top:.5rem;font-size:.8125rem;color:#475569}.bottom span{min-height:2.75rem;display:flex;align-items:center}.bottom .on{color:#1d4ed8;font-weight:600}
+.phone{position:relative;height:38rem;overflow:hidden;border:1px solid #94a3b8;border-radius:.75rem;background:#f8fafc;display:flex;flex-direction:column}
+.scrolled{flex:1;overflow:hidden;padding:1rem;display:flex;flex-direction:column;gap:1rem;justify-content:flex-end}
+.savebar{border-top:1px solid #cbd5e1;background:#f8fafcf2;padding:.75rem 1rem}.scrim{position:absolute;inset:0;background:#0f172a73}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:.75rem .75rem 0 0;padding:1rem;display:flex;flex-direction:column;gap:.75rem}
+textarea.focus{outline:3px solid #1d4ed8;outline-offset:1px;border-color:#1d4ed8}
 .note{border:1px solid;border-radius:.375rem;padding:.5rem .75rem;font-size:.875rem}.warn{border-color:#d97706;background:#fffbeb}.err{border-color:#dc2626;background:#fef2f2;color:#7f1d1d}`;
 
 /** Pages as { relative file path: html }. `base` is the demo's base path ("" or "/repo"). */
@@ -147,7 +253,7 @@ export function lessonSummaryDemoPages(base: string): Record<string, string> {
     out[`${LESSON_SUMMARY_DEMO_DIR}/${p.id}.html`] = `<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>${esc(lr.title)} – ${esc(s.write)}</title><link rel="stylesheet" href="${base}/lesson-summary-demo.css"></head>
-<body><nav>Tóm tắt buổi học bằng máy (#138), báo cáo buổi học trên điện thoại giáo viên. Bản thiết kế, dữ liệu mẫu, không lưu.<br>${menu}<a href="${base}/">Về trang chọn vai trò</a><p class="what">${esc(p.note)}</p></nav>
+<body><nav>Tóm tắt buổi học bằng máy (#138, #699): màn hình giáo viên và phụ huynh. Bản thiết kế, dữ liệu mẫu, không lưu.<br>${menu}<a href="${base}/">Về trang chọn vai trò</a><p class="what">${esc(p.note)}</p></nav>
 <main>${p.body}</main></body></html>
 `;
   }
