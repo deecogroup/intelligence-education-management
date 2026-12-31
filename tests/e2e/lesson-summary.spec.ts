@@ -230,7 +230,7 @@ test("Viết tóm tắt with a draft open: untouched is replaced silently, edite
   await text.fill("Bản đã sửa (mẫu).");
   await page.getByTestId("lesson-summary-write").click();
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole("heading", { name: "Thay bản nháp hiện tại?" })).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "Thay bản tóm tắt hiện tại?" })).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Giữ bản hiện tại" })).toBeFocused();
   await shot(page, info, "replace-confirm");
   await sheet.getByRole("button", { name: "Giữ bản hiện tại" }).click();

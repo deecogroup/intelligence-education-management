@@ -1250,7 +1250,7 @@
     },
     "lesson_summary": {
       "unavailable": "Chưa viết được tóm tắt. Bạn vẫn có thể tự viết nhận xét và lưu báo cáo.",
-      "off": "Trung tâm đã tắt tính năng viết tóm tắt. Vui lòng tự viết nhận xét."
+      "off": "Tính năng viết tóm tắt đang tắt. Vui lòng tự viết nhận xét."
     },
     "payment_schedule": {
       "empty": "Lịch đóng học phí cần ít nhất một đợt đóng.",
@@ -3495,20 +3495,20 @@
       "write": "Viết tóm tắt",
       "writing": "Đang viết tóm tắt…",
       "draftLabel": "Bản tóm tắt gợi ý",
-      "hint": "Bản này do máy viết từ nội dung bạn đã nhập. Vui lòng đọc và sửa trước khi dùng.",
+      "hint": "Bản này do AI viết từ nội dung bạn đã nhập. Vui lòng đọc và sửa trước khi dùng.",
       "accept": "Dùng bản này",
       "discard": "Bỏ bản này",
       "namesRemoved": "Tên học viên trong nội dung đã được thay bằng \"học viên\". Vui lòng đọc lại bản tóm tắt.",
       "topicRequired": "Vui lòng nhập chủ đề bài học trước khi viết tóm tắt.",
-      "replaceTitle": "Thay bản nháp hiện tại?",
-      "replaceBody": "Bản nháp bạn đã sửa sẽ mất khi viết bản mới. Bạn có thể giữ bản hiện tại.",
+      "replaceTitle": "Thay bản tóm tắt hiện tại?",
+      "replaceBody": "Bản tóm tắt bạn đã sửa sẽ mất khi viết bản mới. Bạn có thể giữ bản hiện tại.",
       "replaceConfirm": "Thay bằng bản mới",
       "replaceKeep": "Giữ bản hiện tại",
       "saveTitle": "Còn một bản tóm tắt chưa dùng",
       "saveBody": "Bản tóm tắt gợi ý chưa bấm “Dùng bản này” sẽ không được lưu cùng báo cáo. Bạn muốn lưu báo cáo không kèm bản này, hay quay lại xem?",
       "saveWithout": "Lưu không kèm bản tóm tắt",
       "saveBack": "Quay lại xem bản tóm tắt",
-      "offOnSave": "Trung tâm đã tắt tính năng viết tóm tắt nên chưa lưu được nhận xét này. Vui lòng xóa nhận xét ở ô trên, tự gõ lại rồi lưu."
+      "offOnSave": "Tính năng viết tóm tắt đang tắt nên chưa lưu được nhận xét này. Vui lòng xóa nhận xét ở ô trên, tự gõ lại rồi lưu."
     },
     "save": "Lưu báo cáo",
     "saving": "Đang lưu…",
