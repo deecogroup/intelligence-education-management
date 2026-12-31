@@ -44,12 +44,24 @@ export function scrubPath(path: string): string {
     .slice(0, 200);
 }
 
-/** Stack frames only (`    at fn (file:line:col)`): the first lines repeat the message and are dropped. */
+// A quoted value that runs over several lines (a database error detail, a pasted row). Only used by scrubStack,
+// before the stack is split, so no continuation line of such a value can be read as a frame.
+const QUOTED_MULTILINE = /(["'`])(?:(?!\1)[\s\S]){1,1000}\1/g;
+// A real frame ends in a location: `(file:line:col)`, `file:line:col`, `(<anonymous>)`, `(native)` or `(index 0)`.
+const FRAME = /^\s+at\s+\S.*(?::\d+:\d+\)?|\(<anonymous>\)|\(native\)|\(index \d+\))$/;
+
+/**
+ * Stack frames only (`    at fn (file:line:col)`): the first lines repeat the message and are dropped. The stack
+ * is scrubbed as a whole first (multi-line quoted values and `(col)=(value)` pairs included), and a line is kept only
+ * when it has the shape of a frame, so a continuation line of a multi-line message ("   at ..." inside a database
+ * error) does not get through as a frame.
+ */
 export function scrubStack(stack: string | undefined, maxFrames = 12): string[] {
   if (!stack) return [];
-  return stack
+  const whole = stack.replace(QUOTED_MULTILINE, REDACTED);
+  return whole
     .split("\n")
-    .filter((l) => /^\s+at\s/.test(l))
+    .filter((l) => FRAME.test(l))
     .slice(0, maxFrames)
     .map((l) => scrubText(l.trim(), 240));
 }

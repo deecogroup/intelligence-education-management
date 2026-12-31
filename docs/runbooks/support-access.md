@@ -1,8 +1,9 @@
 # Platform support access
 
 How to switch on the support host, manage support accounts and shut support out. Design:
-`docs/decisions/0027-platform-support-access.md`. Only the sign-in part is built so far (ADR 0027 §13, PR 6):
-requests, approval and views follow. **The flag stays off on every real deployment until QA's tests pass (PR 9).**
+`docs/decisions/0027-platform-support-access.md`. The sign-in, the center owner's side (requests, approval, ending a visit) and the
+support person's screens (ADR 0027 §13, PRs 6 to 8) are built; the remaining PR 9 (QA's isolation, leak and
+Playwright tests) is not. **The flag stays off on every real deployment until QA's tests pass (PR 9).**
 
 ## Who may have an account
 

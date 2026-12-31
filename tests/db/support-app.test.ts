@@ -189,7 +189,7 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support: sign-in, setup and views (A
       const email = A.users.find((u) => u.role === "owner")!.email;
       const { token } = await createAccount(owner, email, null);
       const secret = (await startSetup(token, "x", { db, keys }))!;
-      await completeSetup({ token, sealed: secret.sealed, password: PASSWORD, code: await currentCode(secret.secretText) }, "x", { db, keys });
+      expect(await completeSetup({ token, sealed: secret.sealed, password: PASSWORD, code: await currentCode(secret.secretText) }, "x", { db, keys })).toEqual({ outcome: "ok" });
       const code = await currentCode(secret.secretText, email);
       expect(await signInAdmin({ email, password: SEED_PASSWORD, code, ip: ip() }, { db, keys })).toEqual({ outcome: "refused" });
     });

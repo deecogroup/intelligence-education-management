@@ -5230,7 +5230,10 @@ export async function centerPrivateValues(t: SeedCenter): Promise<{ texts: strin
       ["branch", "address"], ["course", "name"], ["import_job", "file_name"], ["import_job", "file_key"],
       ["message", "rendered_text"], ["message", "recipient_phone_masked"],
     ] as const) {
-      texts.push(...(await column(table, name)).filter((v) => v.trim().length > 3));
+      const values = await column(table, name);
+      // A column that returns nothing would make the leak check pass for the wrong reason.
+      if (values.length === 0) throw new Error(`centerPrivateValues: ${table}.${name} has no values for this center`);
+      texts.push(...values.filter((v) => v.trim().length > 3));
     }
     const amounts = [...(await column("payment", "amount_vnd")), ...(await column("enrolment_price", "agreed_price_vnd"))];
     return { texts, amounts: amounts.map(Number).filter((n) => Math.abs(n) >= 100_000) };

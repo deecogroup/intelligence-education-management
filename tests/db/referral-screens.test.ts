@@ -75,7 +75,7 @@ describe("a rewarded referral on the tasks screen and in the bell", () => {
     await tx.execute(sql`delete from referral where student_id = ${LEAD2.studentId}`);
     await tx.execute(sql`insert into referral (tenant_id, branch_id, student_id, referring_guardian_id) values (${A.id}, ${B2}, ${LEAD2.studentId}, ${g.id})`);
     const e = await mk(LEAD2.studentId, null);
-    await tx.execute(sql`select * from app_record_payment(${e}::uuid, 1000000::bigint, 'cash', ${new Date(Date.now() - 60_000).toISOString()}::timestamptz, null::text, true, ${randomUUID()}::uuid)`);
+    await tx.execute(sql`select * from app_record_payment(${e}::uuid, 1000000::bigint, 'cash', now(), null::text, true, ${randomUUID()}::uuid)`);
     await as(tx, SYSTEM);
     await tx.execute(sql`select * from app_referral_reward_pending(100::integer)`);
     await as(tx, ctx("owner"));
