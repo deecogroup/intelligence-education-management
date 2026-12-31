@@ -493,6 +493,7 @@ test.describe("owner-only routes: every other role is refused (issue #181 AC4)",
 // the handler; covered class teacher, owner and manager 403 audited; other teacher, branch and center 404; names removed; no text logged) is
 // covered against the database in tests/db/lesson-summary.test.ts.
 test.describe("teacher-only routes: feature flag off answers 404 (issue #138)", () => {
+  test.skip(process.env.E2E_LESSON_SUMMARY === "on", "the flag is on for the lesson-summary spec run");
   for (const role of ["owner", "branch_manager", "teacher"] as const) {
     test(`${role}: 404 not_found, nothing audited`, async ({ browser, baseURL }, info) => {
       apiOnly(info);

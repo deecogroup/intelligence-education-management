@@ -188,6 +188,12 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
       - run: pnpm test:e2e --trace off --shard=${{ matrix.shard }}/3
+      # AI lesson summary (#138): its own server with FEATURE_LESSON_SUMMARY on; every other spec runs with it off.
+      - name: Playwright lesson summary (flag on)
+        if: matrix.shard == 1
+        env:
+          E2E_LESSON_SUMMARY: "on"
+        run: pnpm test:e2e --trace off tests/e2e/lesson-summary.spec.ts
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4

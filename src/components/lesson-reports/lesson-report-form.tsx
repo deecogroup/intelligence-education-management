@@ -4,11 +4,12 @@ import {
   ExternalLinkIcon,
   PlusIcon,
   RotateCwIcon,
+  SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -51,6 +52,7 @@ import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import { saveLessonReportAction } from "./actions";
+import { requestLessonSummary, type SummaryOutcome } from "./summary-client";
 import { DateInput } from "@/components/ui/date-input";
 
 const textarea =
@@ -590,24 +592,20 @@ function EditableReport({
         onChange={(exercises) => update({ exercises })}
       />
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${ids}-teacherNote`}>{t("teacherNote")}</Label>
-        <textarea
-          id={`${ids}-teacherNote`}
-          className={cn(textarea, "min-h-touch")}
-          rows={3}
-          maxLength={MAX_LESSON_REPORT_TEXT}
-          value={draft.teacherNote}
-          aria-describedby={`${ids}-teacherNote-hint`}
-          onChange={(e) => update({ teacherNote: e.target.value })}
-        />
-        <p
-          id={`${ids}-teacherNote-hint`}
-          className="text-xs text-muted-foreground"
-        >
-          {t("teacherNoteHint")}
-        </p>
-      </div>
+      <TeacherNote
+        id={`${ids}-teacherNote`}
+        value={draft.teacherNote}
+        onChange={(teacherNote) => update({ teacherNote })}
+        sessionId={view.session.id}
+        canSummarize={view.canSummarize}
+        getRequest={() => ({
+          topic: draft.topic,
+          content: draft.content,
+          coverage: draft.coverage,
+          notCovered: draft.coverage === "partial" ? draft.notCovered : [],
+          teacherNote: draft.teacherNote,
+        })}
+      />
 
       <div
         className={cn(
@@ -674,6 +672,166 @@ function EditableReport({
         onConfirm={(code) => send(code)}
       />
     </form>
+  );
+}
+
+type SummaryState =
+  | { status: "idle" }
+  | { status: "writing" }
+  | { status: "draft"; text: string; namesRemoved: boolean }
+  | { status: "error"; kind: "unavailable" | "off" | "topic" };
+
+/**
+ * The teacher's note and, when `canSummarize`, the "Viết tóm tắt" button (issue #138, ADR 0031): the draft comes in
+ * its own editable box and saving ignores it; "Dùng bản này" replaces the note, only "Lưu báo cáo" stores it. An
+ * error sits under the button and the report stays savable. One try, ten seconds.
+ */
+function TeacherNote({
+  id,
+  value,
+  onChange,
+  sessionId,
+  canSummarize,
+  getRequest,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  sessionId: string;
+  canSummarize: boolean;
+  getRequest: () => Parameters<typeof requestLessonSummary>[1];
+}) {
+  const t = useTranslations("lessonReport");
+  const ts = useTranslations("lessonReport.summary");
+  const te = useTranslations("errors");
+  const [state, setState] = useState<SummaryState>({ status: "idle" });
+  const abort = useRef<AbortController | null>(null);
+  // Leaving the form cancels a call in flight.
+  useEffect(() => () => abort.current?.abort(), []);
+
+  async function write() {
+    const req = getRequest();
+    if (req.topic.trim() === "") return setState({ status: "error", kind: "topic" });
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
+    setState({ status: "writing" });
+    const out: SummaryOutcome = await requestLessonSummary(sessionId, req, controller.signal);
+    if (controller.signal.aborted || abort.current !== controller) return;
+    setState(
+      out.kind === "draft"
+        ? { status: "draft", text: out.summary, namesRemoved: out.namesRemoved }
+        : out.kind === "off"
+          ? { status: "error", kind: "off" }
+          : { status: "error", kind: "unavailable" },
+    );
+  }
+  function discard() {
+    abort.current?.abort();
+    setState({ status: "idle" });
+  }
+
+  const writing = state.status === "writing";
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="lesson-report-note">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label htmlFor={id}>{t("teacherNote")}</Label>
+        {canSummarize && (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-touch md:h-10"
+            disabled={writing}
+            aria-busy={writing || undefined}
+            onClick={write}
+            data-testid="lesson-summary-write"
+          >
+            <SparklesIcon aria-hidden />
+            {writing ? ts("writing") : ts("write")}
+          </Button>
+        )}
+      </div>
+      <textarea
+        id={id}
+        className={cn(textarea, "min-h-touch")}
+        rows={3}
+        maxLength={MAX_LESSON_REPORT_TEXT}
+        value={value}
+        aria-describedby={`${id}-hint`}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        {t("teacherNoteHint")}
+      </p>
+      {state.status === "error" && (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+          data-testid="lesson-summary-error"
+        >
+          {state.kind === "topic"
+            ? ts("topicRequired")
+            : state.kind === "off"
+              ? te("lesson_summary.off")
+              : te("lesson_summary.unavailable")}
+        </p>
+      )}
+      {writing && (
+        <p className="text-sm text-muted-foreground" role="status" data-testid="lesson-summary-writing">
+          {ts("writing")}
+        </p>
+      )}
+      {state.status === "draft" && (
+        <section
+          aria-label={ts("draftLabel")}
+          className="flex flex-col gap-2.5 rounded-md border border-primary/40 bg-primary/5 p-3"
+          data-testid="lesson-summary-draft"
+        >
+          <h2 className="text-base font-semibold">{ts("draftLabel")}</h2>
+          <p className="text-xs text-muted-foreground">{ts("hint")}</p>
+          {state.namesRemoved && (
+            <p
+              role="status"
+              className="rounded-md border border-warning bg-warning/10 p-2 text-sm"
+              data-testid="lesson-summary-names-removed"
+            >
+              {ts("namesRemoved")}
+            </p>
+          )}
+          <textarea
+            className={cn(textarea, "min-h-touch")}
+            rows={8}
+            maxLength={1000}
+            value={state.text}
+            aria-label={ts("draftLabel")}
+            data-testid="lesson-summary-text"
+            onChange={(e) => setState({ ...state, text: e.target.value })}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              className="h-touch flex-1 md:h-10 md:flex-none"
+              data-testid="lesson-summary-accept"
+              onClick={() => {
+                onChange(state.text);
+                setState({ status: "idle" });
+              }}
+            >
+              {ts("accept")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-touch flex-1 md:h-10 md:flex-none"
+              data-testid="lesson-summary-discard"
+              onClick={discard}
+            >
+              {ts("discard")}
+            </Button>
+          </div>
+        </section>
+      )}
+    </div>
   );
 }
 
