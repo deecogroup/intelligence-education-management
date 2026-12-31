@@ -377,3 +377,86 @@ describe("exercises (#93)", () => {
     });
   });
 });
+
+describe("the AI mark (#699, ADR 0031 section 9)", () => {
+  const NOTE = "Bản tóm tắt (mẫu)";
+  const saveWith = (tx: Tx, c: UserContext, input: SaveLessonReportInput, lessonSummaryOn: boolean) =>
+    as(tx, c, () => saveLessonReport({ tx, lessonSummaryOn, jobs: { async sendDeliver() {} } }, c, input));
+  const mark = async (tx: Tx, sessionId: string) =>
+    (await rows<{ ai_assisted: boolean; teacher_note: string | null; version: number }>(tx, sql`select ai_assisted, teacher_note, version from lesson_report where class_session_id = ${sessionId}`))[0];
+  const make = async (tx: Tx, over: Partial<Spec> = {}) => (await makeClass(tx, [{ status: "taught", when: "recent", lesson: 1, ...over }])).ids[0];
+
+  it("a draft accepted by the teacher with the flag on is stored and audited; a hand-typed note is not marked", async () => {
+    await rolledBack(async (tx) => {
+      const ids = [await make(tx), await make(tx)];
+      const t = ctx("teacher");
+      expect(await saveWith(tx, t, body(ids[0], { syllabusLessonId: lesson(1).id, teacherNote: NOTE, aiAssisted: true }), true)).toMatchObject({ ok: true });
+      expect(await mark(tx, ids[0])).toMatchObject({ ai_assisted: true, teacher_note: NOTE });
+      const [id] = await rows<{ id: string }>(tx, sql`select id from lesson_report where class_session_id = ${ids[0]}`);
+      expect((await audits(tx, id.id))[0].data.fields).toContain("aiAssisted");
+      expect(await saveWith(tx, t, body(ids[1], { syllabusLessonId: lesson(1).id, teacherNote: NOTE }), true)).toMatchObject({ ok: true });
+      expect(await mark(tx, ids[1])).toMatchObject({ ai_assisted: false });
+    });
+  });
+
+  it("the same text with a new mark is a change and is saved", async () => {
+    await rolledBack(async (tx) => {
+      const id = await make(tx);
+      const t = ctx("teacher");
+      const first = body(id, { syllabusLessonId: lesson(1).id, teacherNote: NOTE });
+      expect(await saveWith(tx, t, first, true)).toMatchObject({ ok: true, data: { version: 1 } });
+      expect(await saveWith(tx, t, { ...first, version: 1, aiAssisted: true }, true)).toEqual({ ok: true, data: { version: 2, created: false, changed: true } });
+      expect(await mark(tx, id)).toMatchObject({ ai_assisted: true, version: 2 });
+    });
+  });
+
+  it("a stored mark stays whatever the form sends, also when the owner or a manager corrects; a flag off does not matter then", async () => {
+    await rolledBack(async (tx) => {
+      const id = await make(tx);
+      const first = body(id, { syllabusLessonId: lesson(1).id, teacherNote: NOTE, aiAssisted: true });
+      expect(await saveWith(tx, ctx("teacher"), first, true)).toMatchObject({ ok: true });
+      expect(await saveWith(tx, ctx("teacher"), { ...first, version: 1, teacherNote: `${NOTE} sửa`, aiAssisted: false }, false)).toMatchObject({ ok: true, data: { version: 2 } });
+      expect(await mark(tx, id)).toMatchObject({ ai_assisted: true });
+      const fix = { ...first, version: 2, teacherNote: `${NOTE} sửa lần hai`, aiAssisted: false };
+      expect(await saveWith(tx, ctx("owner"), fix, false)).toMatchObject({ ok: true, data: { version: 3 } });
+      expect(await mark(tx, id)).toMatchObject({ ai_assisted: true });
+      expect(await saveWith(tx, ctx("branch_manager"), { ...fix, version: 3, teacherNote: `${NOTE} ba` }, false)).toMatchObject({ ok: true });
+      expect(await mark(tx, id)).toMatchObject({ ai_assisted: true });
+    });
+  });
+
+  it("an empty note clears the mark (also when the form sends true); a new note after that is not marked", async () => {
+    await rolledBack(async (tx) => {
+      const id = await make(tx);
+      const t = ctx("teacher");
+      const first = body(id, { syllabusLessonId: lesson(1).id, teacherNote: NOTE, aiAssisted: true });
+      await saveWith(tx, t, first, true);
+      expect(await saveWith(tx, t, { ...first, version: 1, teacherNote: "  ", aiAssisted: true }, true)).toMatchObject({ ok: true, data: { version: 2 } });
+      expect(await mark(tx, id)).toMatchObject({ ai_assisted: false });
+      expect(await saveWith(tx, t, { ...first, version: 2, teacherNote: "Viết lại (mẫu)", aiAssisted: false }, true)).toMatchObject({ ok: true });
+      expect(await mark(tx, id)).toMatchObject({ ai_assisted: false });
+    });
+  });
+
+  it("a new mark with the flag off answers lesson_summary.off and stores nothing", async () => {
+    await rolledBack(async (tx) => {
+      const id = await make(tx);
+      const r = await saveWith(tx, ctx("teacher"), body(id, { syllabusLessonId: lesson(1).id, teacherNote: NOTE, aiAssisted: true }), false);
+      expect(r).toMatchObject({ ok: false, error: { code: "lesson_summary.off" } });
+      expect(await mark(tx, id)).toBeUndefined();
+    });
+  });
+
+  it("an owner, a manager or the class teacher of a covered session cannot set a new mark (403), and nothing is stored", async () => {
+    await rolledBack(async (tx) => {
+      const id = await make(tx);
+      const input = body(id, { syllabusLessonId: lesson(1).id, teacherNote: NOTE, aiAssisted: true });
+      for (const role of ["owner", "branch_manager"] as const)
+        await expect(saveWith(tx, ctx(role), input, true)).rejects.toBeInstanceOf(ForbiddenError);
+      expect(await mark(tx, id)).toBeUndefined();
+      // A text without the mark by a manager is still saved (the mark is not theirs to set, not the note).
+      expect(await saveWith(tx, ctx("owner"), { ...input, aiAssisted: false, reasonCode: "late_report" }, true)).toMatchObject({ ok: true });
+      expect(await mark(tx, id)).toMatchObject({ ai_assisted: false });
+    });
+  });
+});

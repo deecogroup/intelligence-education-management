@@ -78,6 +78,11 @@ export const saveLessonReportSchema = z.strictObject({
   ),
   materials: z.array(material).max(MAX_REPORT_MATERIALS, "validation.too_long"),
   teacherNote: notes,
+  /**
+   * A draft was accepted in this form and the note has not been empty since (#699, ADR 0031 §9). The server decides
+   * what is stored: see `markFor` in the service.
+   */
+  aiAssisted: z.boolean().default(false),
   /** The exercises to keep, ticked ones only (#93): an unticked stored exercise is removed. */
   exercises: z
     .array(exerciseInputSchema)
@@ -205,6 +210,8 @@ export type LessonReportForm = {
   carryOverNote: string | null;
   materials: Material[];
   teacherNote: string | null;
+  /** The form's own copy of the stored mark (#699): true after a draft is accepted. */
+  aiAssisted: boolean;
 };
 
 /** The columns a save writes (besides the lesson, which the service decides). */
@@ -215,6 +222,8 @@ export type StoredReport = {
   carryOver: (Partial<Record<ContentPart, string>> & { note?: string }) | null;
   materials: Material[];
   teacherNote: string | null;
+  /** AI helped write the note (#699, migration 0195). */
+  aiAssisted: boolean;
 };
 
 export type CarryOver = {
@@ -259,6 +268,7 @@ export function toStored(
     | "carryOverNote"
     | "materials"
     | "teacherNote"
+    | "aiAssisted"
   >,
 ): StoredReport {
   const notCovered = new Set(
@@ -281,6 +291,7 @@ export function toStored(
     carryOver: input.coverage === "partial" ? carry : null,
     materials: input.materials,
     teacherNote: input.teacherNote,
+    aiAssisted: input.aiAssisted,
   };
 }
 
@@ -300,6 +311,7 @@ export function fromStored(row: {
   carryOver: unknown;
   materials: unknown;
   teacherNote: string | null;
+  aiAssisted: boolean;
 }): LessonReportForm {
   const covered = parts(row.coveredContent);
   const carry =
@@ -315,6 +327,7 @@ export function fromStored(row: {
     carryOverNote: carry?.note ?? null,
     materials: readMaterials(row.materials),
     teacherNote: row.teacherNote,
+    aiAssisted: row.aiAssisted,
   };
 }
 
@@ -357,6 +370,7 @@ export function prefillForm(
     carryOverNote: null,
     materials: lesson ? readMaterials(lesson.materials) : [],
     teacherNote: null,
+    aiAssisted: false,
   };
 }
 
@@ -381,6 +395,7 @@ export function changedFields(
       out.push("carryOver");
     if (after.materials.length > 0) out.push("materials");
     if (after.teacherNote) out.push("teacherNote");
+    if (after.aiAssisted) out.push("aiAssisted");
     return out;
   }
   const out: LessonReportAuditField[] = [];
@@ -402,6 +417,7 @@ export function changedFields(
   if (!sameJson(before.materials, after.materials)) out.push("materials");
   if ((before.teacherNote ?? null) !== (after.teacherNote ?? null))
     out.push("teacherNote");
+  if (before.aiAssisted !== after.aiAssisted) out.push("aiAssisted");
   return out;
 }
 
@@ -419,6 +435,7 @@ export function storedFromRow(row: {
   carryOver: unknown;
   materials: unknown;
   teacherNote: string | null;
+  aiAssisted: boolean;
 }): StoredReport {
   const carry =
     row.carryOver === null || row.carryOver === undefined
@@ -440,5 +457,6 @@ export function storedFromRow(row: {
             ({ note: "\u0000" } as NonNullable<StoredReport["carryOver"]>),
     materials: readMaterials(row.materials),
     teacherNote: row.teacherNote,
+    aiAssisted: row.aiAssisted,
   };
 }

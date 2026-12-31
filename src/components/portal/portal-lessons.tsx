@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { AiNoteLabel } from "@/components/portal/ai-note-label";
 import { ChildSwitcher } from "@/components/shells/child-switcher";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -350,6 +351,7 @@ export function PortalLessonDetailView({
           >
             {lesson.teacherNote}
           </p>
+          {lesson.aiAssisted && <AiNoteLabel testId="portal-lesson-ai-label" />}
         </Section>
       )}
 

@@ -188,6 +188,7 @@ type ReportRow = {
   carryOver: unknown;
   materials: unknown;
   teacherNote: string | null;
+  aiAssisted: boolean;
   version: number;
   savedAt: Date;
 };
@@ -201,6 +202,7 @@ const reportColumns = {
   carryOver: lessonReport.carryOver,
   materials: lessonReport.materials,
   teacherNote: lessonReport.teacherNote,
+  aiAssisted: lessonReport.aiAssisted,
   version: lessonReport.version,
   savedAt: lessonReport.savedAt,
 };
@@ -442,6 +444,8 @@ export type LessonReportSaved = {
 export type LessonReportDeps = {
   tx: Tx;
   request?: AuditRequest;
+  /** FEATURE_LESSON_SUMMARY (the save action passes it): a new AI mark needs it on (ADR 0031 §9). */
+  lessonSummaryOn?: boolean;
   /** Tests only: where delivery jobs of the report messages go (defaults to pg-boss). */
   jobs?: JobSender;
 };
@@ -466,6 +470,20 @@ function fieldErrors(
     ) as ErrorCode;
   }
   return out;
+}
+
+/**
+ * What the AI mark of a save is (ADR 0031 §9, first match wins): an empty note is never marked; a stored mark stays
+ * whatever the form sends; otherwise the form's claim. `isNew` is a claim that needs the permission and flag check.
+ */
+export function markFor(
+  stored: boolean,
+  note: string | null,
+  claimed: boolean,
+): { value: boolean; isNew: boolean } {
+  if (!note || note.trim() === "") return { value: false, isNew: false };
+  if (stored) return { value: true, isNew: false };
+  return { value: claimed, isNew: claimed };
 }
 
 /** Saves a session's lesson report (AC2-AC5) with its audit entry, in one savepoint. */
@@ -535,6 +553,24 @@ export async function saveLessonReport(
   if (!before && (input.syllabusLessonId?.toLowerCase() ?? null) !== lessonId)
     return fail("conflict.stale");
 
+  // The AI mark (ADR 0031 §9), decided from the locked report before the changes are compared: accepting a
+  // draft equal to the stored note is still a change.
+  const marked = markFor(before?.aiAssisted ?? false, next.teacherNote, input.aiAssisted);
+  if (marked.isNew) {
+    authorize(ctx, "write", "lesson_summary", s.branch_id, { ...entity(s.id), ownRows: true });
+    if (kind !== "teacher" && kind !== "substitute")
+      throw new ForbiddenError({
+        ctx,
+        action: "write",
+        resource: "lesson_summary",
+        branchId: s.branch_id,
+        reason: "own",
+        entity: entity(s.id).entity,
+      });
+    if (!deps.lessonSummaryOn) return fail("lesson_summary.off");
+  }
+  next.aiAssisted = marked.value;
+
   const afterWindow = s.closed !== false;
   const manager = isManager(ctx);
   const reasonCode = input.reasonCode ?? null;
@@ -566,6 +602,7 @@ export async function saveLessonReport(
         carryOver: next.carryOver,
         materials: next.materials,
         teacherNote: next.teacherNote,
+        aiAssisted: next.aiAssisted,
       };
       let row: { id: string; version: number } | undefined;
       if (before) {

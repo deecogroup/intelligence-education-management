@@ -36,6 +36,7 @@ export type AttendanceRow = {
   is_makeup: boolean;
   has_report: boolean;
   teacher_note: string | null;
+  ai_assisted: boolean;
 };
 
 export type PortalAttendanceItem = {
@@ -50,6 +51,8 @@ export type PortalAttendanceItem = {
   makeup: boolean;
   lessonHref: string | null;
   teacherNote: string | null;
+  /** AI helped write the note (#699); only ever true with a note. */
+  aiAssisted: boolean;
 };
 
 const timeRange = (startsAt: string | Date, endsAt: string | Date, tz: string) =>
@@ -66,6 +69,7 @@ export function toAttendanceItem(r: AttendanceRow, studentId: string, timeZone: 
     makeup: r.is_makeup === true,
     lessonHref: r.has_report ? `/portal/learning/${r.class_session_id}?child=${studentId}` : null,
     teacherNote: r.teacher_note && r.teacher_note.trim() ? r.teacher_note : null,
+    aiAssisted: r.ai_assisted === true && !!r.teacher_note?.trim(),
   };
 }
 

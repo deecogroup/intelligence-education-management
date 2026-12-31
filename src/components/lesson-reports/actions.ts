@@ -7,6 +7,7 @@
 // `auth.forbidden` with a permission.denied entry.
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
+import { lessonSummaryEnv } from "@/features/lesson-reports/summary";
 import { saveLessonReport, type LessonReportSaved } from "@/features/lesson-reports/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
@@ -17,6 +18,6 @@ export async function saveLessonReportAction(input: unknown): Promise<Result<Les
   return handleStaffAction(async () => {
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
-    return withTenant(session.ctx, (tx) => saveLessonReport({ tx, request }, session, input));
+    return withTenant(session.ctx, (tx) => saveLessonReport({ tx, request, lessonSummaryOn: lessonSummaryEnv().featureOn }, session, input));
   });
 }

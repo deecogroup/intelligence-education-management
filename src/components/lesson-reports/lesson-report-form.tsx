@@ -71,6 +71,8 @@ type Draft = {
   carryOverNote: string;
   materials: { label: string; url: string }[];
   teacherNote: string;
+  /** A draft was accepted and the note has not been empty since (#699): sent with the save. */
+  aiAssisted: boolean;
   exercises: ExerciseRow[];
 };
 
@@ -111,6 +113,7 @@ function toDraft(f: LessonReportForm, exercises: ExerciseDraft[]): Draft {
     carryOverNote: f.carryOverNote ?? "",
     materials: f.materials.map((m) => ({ ...m })),
     teacherNote: f.teacherNote ?? "",
+    aiAssisted: f.aiAssisted,
     exercises: exercises.map(exerciseRow),
   };
 }
@@ -292,6 +295,7 @@ function EditableReport({
             draft.coverage === "partial" ? draft.carryOverNote : "",
           materials: sentRows.map((i) => draft.materials[i]),
           teacherNote: draft.teacherNote,
+          aiAssisted: draft.aiAssisted && draft.teacherNote.trim() !== "",
           exercises: sentExercises.map((i) => {
             const e = draft.exercises[i];
             return {
@@ -595,7 +599,15 @@ function EditableReport({
       <TeacherNote
         id={`${ids}-teacherNote`}
         value={draft.teacherNote}
-        onChange={(teacherNote) => update({ teacherNote })}
+        onChange={(teacherNote) =>
+          update({
+            teacherNote,
+            ...(teacherNote.trim() === "" ? { aiAssisted: false } : {}),
+          })
+        }
+        onAccept={(teacherNote) =>
+          update({ teacherNote, aiAssisted: teacherNote.trim() !== "" })
+        }
         sessionId={view.session.id}
         canSummarize={view.canSummarize}
         getRequest={() => ({
@@ -690,6 +702,7 @@ function TeacherNote({
   id,
   value,
   onChange,
+  onAccept,
   sessionId,
   canSummarize,
   getRequest,
@@ -697,6 +710,8 @@ function TeacherNote({
   id: string;
   value: string;
   onChange: (value: string) => void;
+  /** "Dùng bản này": the note becomes the draft and is marked as written with AI help (#699). */
+  onAccept: (value: string) => void;
   sessionId: string;
   canSummarize: boolean;
   getRequest: () => Parameters<typeof requestLessonSummary>[1];
@@ -813,7 +828,7 @@ function TeacherNote({
               className="h-touch flex-1 md:h-10 md:flex-none"
               data-testid="lesson-summary-accept"
               onClick={() => {
-                onChange(state.text);
+                onAccept(state.text);
                 setState({ status: "idle" });
               }}
             >

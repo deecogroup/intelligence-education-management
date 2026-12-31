@@ -74,7 +74,7 @@ export async function loadPortalAttendance(
   const timeZone = await portalTimeZone(tx);
   const rows = (await tx.execute(sql`
     select class_session_id, class_name, starts_at, ends_at, session_day, session_status,
-           attendance_status, is_makeup, has_report, teacher_note
+           attendance_status, is_makeup, has_report, teacher_note, ai_assisted
       from app_portal_student_attendance(${account.portalAccountId}::uuid, ${child.studentId}::uuid,
              ${cursor?.startsAt ?? null}::timestamptz, ${cursor?.sessionId ?? null}::uuid,
              ${ATTENDANCE_PAGE + 1}::integer)`)) as unknown as AttendanceRow[];

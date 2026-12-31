@@ -17,6 +17,7 @@ const row = (over: Partial<AttendanceRow> = {}): AttendanceRow => ({
   is_makeup: false,
   has_report: false,
   teacher_note: null,
+  ai_assisted: false,
   ...over,
 });
 
@@ -32,6 +33,7 @@ describe("toAttendanceItem (#133 AC1)", () => {
       makeup: false,
       lessonHref: null,
       teacherNote: null,
+      aiAssisted: false,
     });
   });
 
@@ -39,6 +41,14 @@ describe("toAttendanceItem (#133 AC1)", () => {
     const v = toAttendanceItem(row({ has_report: true, teacher_note: "Cả lớp học tốt" }), CHILD, TZ);
     expect(v.lessonHref).toBe(`/portal/learning/${SID}?child=${CHILD}`);
     expect(v.teacherNote).toBe("Cả lớp học tốt");
+  });
+
+  it("carries the AI mark only with a note (#699)", () => {
+    const marked = { has_report: true, ai_assisted: true };
+    expect(toAttendanceItem(row({ ...marked, teacher_note: "Cả lớp học tốt" }), CHILD, TZ).aiAssisted).toBe(true);
+    expect(toAttendanceItem(row({ ...marked, teacher_note: "  " }), CHILD, TZ).aiAssisted).toBe(false);
+    expect(toAttendanceItem(row({ ...marked, teacher_note: null }), CHILD, TZ).aiAssisted).toBe(false);
+    expect(toAttendanceItem(row({ has_report: true, teacher_note: "Cả lớp học tốt" }), CHILD, TZ).aiAssisted).toBe(false);
   });
 
   it("a make-up session in a class the child is not on (has_report false from the database): no link, no note", () => {

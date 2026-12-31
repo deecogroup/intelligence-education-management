@@ -327,6 +327,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `materials` | Tài liệu | Học liệu | |
 | `partlyCovered` | Học chưa hết bài | | Rest carries over. |
 | `teacherNote` | Nhận xét của giáo viên | Ghi chú | |
+| `ai` | AI | Máy, trí tuệ nhân tạo, bot | The single term for the AI summary helper, in the label parents and students see under a note written with its help: "Tóm tắt có sự hỗ trợ của AI, giáo viên đã duyệt" (#699). |
 | `homework` | Bài tập về nhà | BTVN, bài tập (as a separate key) | Short form: "Bài tập". The spec's "exercises" are the same concept. |
 | `homeworkDueDate` | Hạn nộp | Deadline | |
 | `assessment` | Bài kiểm tra | Test | |

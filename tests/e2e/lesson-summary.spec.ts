@@ -3,8 +3,21 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { addDays } from "../../src/features/classes/plan";
 import { todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
-import { deleteRosterFixture, insertTimetableFixture, lessonReportOf, putSetting, SEED, setSessionLesson, type RosterFixture } from "./db";
-import { signIn } from "./sign-in";
+import {
+  deletePortalFamilyFixture,
+  deleteRosterFixture,
+  insertPortalFamilyFixture,
+  insertPortalSessionForTeacher,
+  insertTimetableFixture,
+  lessonReportOf,
+  putSetting,
+  SEED,
+  setSessionLesson,
+  type PortalFamilyFixture,
+  type RosterFixture,
+} from "./db";
+import { grantPortalConsentIfAsked, portalSignIn, unknownFakePhone } from "./portal";
+import { randomTestIp, signIn } from "./sign-in";
 
 // "Viết tóm tắt" on the teacher's lesson report (issue #138, ADR 0031 sections 4, 5 and 7), with the fake AI. Needs
 // FEATURE_LESSON_SUMMARY=on, which the default e2e server keeps off (the isolation spec relies on 404 with it off), so
@@ -24,6 +37,8 @@ async function shot(page: Page, info: TestInfo, name: string) {
   const dir = process.env.SHOTS_DIR;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
+  // Let the page paint after navigation: a shot taken at once can come out blank.
+  await page.waitForTimeout(500);
   await page.screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`, fullPage: true });
 }
 
@@ -151,4 +166,74 @@ test("without a topic nothing is sent", async ({ page, baseURL }) => {
   await page.getByRole("button", { name: "Viết tóm tắt" }).click();
   await expect(page.getByTestId("lesson-summary-error")).toHaveText("Vui lòng nhập chủ đề bài học trước khi viết tóm tắt.");
   expect(calls).toBe(0);
+});
+
+// #699 item 5 (ADR 0031 section 9): the parent is told when a draft was accepted. One session of a portal family,
+// written by the seeded teacher at the phone or desktop width; then the parent's lesson page and attendance list.
+test.describe("label for parents (#699)", () => {
+  let family: PortalFamilyFixture | undefined;
+  test.afterEach(async () => {
+    await deletePortalFamilyFixture(SEED.A, family);
+    family = undefined;
+  });
+
+  async function writeReport(page: Page, baseURL: string | undefined, sessionId: string, how: "draft" | "typed") {
+    await signIn(page, baseURL, CENTER_A.label, "teacher");
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `/teacher/sessions/${sessionId}/report`));
+    await page.getByLabel("Chủ đề bài học").fill("Đồ ăn và thức uống (mẫu)");
+    if (how === "draft") {
+      await page.getByRole("button", { name: "Viết tóm tắt" }).click();
+      await page.getByRole("button", { name: "Dùng bản này" }).click();
+    } else {
+      await note(page).fill(NOTE);
+    }
+    await page.getByTestId("lesson-report-save").click();
+    await expect(page.getByText("Đã lưu báo cáo buổi học.")).toBeVisible();
+  }
+
+  for (const how of ["draft", "typed"] as const) {
+    test(`a note from an accepted draft shows the label to the parent; a typed note does not (${how})`, async ({ page, baseURL }, info) => {
+      await putSetting(SEED.A, "lesson_summary.ai_enabled", true);
+      const tag = `LB${info.project.name === "phone" ? "P" : "D"}${how === "draft" ? "1" : "2"}${Date.now() % 1_000_000}`;
+      family = await insertPortalFamilyFixture(SEED.A, {
+        tag,
+        branchId: B1.id,
+        courseId: starters.id,
+        teacherDisplayName: `Cô Mai ${tag}`,
+        phones: [unknownFakePhone(), unknownFakePhone(), unknownFakePhone()],
+      });
+      const { sessionId } = await insertPortalSessionForTeacher(SEED.A, family, T1.id);
+      await writeReport(page, baseURL, sessionId, how);
+      const stored = await lessonReportOf(SEED.A, sessionId);
+      expect(stored?.teacher_note).not.toBeNull();
+
+      // The parent signs in on the same page after the teacher's session is dropped.
+      await page.context().clearCookies();
+      await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
+      const p = page;
+      await portalSignIn(p, baseURL, CENTER_A.label, family.guardianPhone);
+      await grantPortalConsentIfAsked(p);
+      const child = family.children[0].id;
+      const label = "Tóm tắt có sự hỗ trợ của AI, giáo viên đã duyệt";
+      await p.goto(centerUrl(baseURL, CENTER_A.label, `/portal/learning/${sessionId}?child=${child}`));
+      await expect(p.getByTestId("portal-lesson-note")).toBeVisible();
+      await p.goto(centerUrl(baseURL, CENTER_A.label, `/portal/attendance?child=${child}`));
+      await expect(p.getByTestId("portal-attendance-note").first()).toBeVisible();
+      await p.goto(centerUrl(baseURL, CENTER_A.label, `/portal/learning/${sessionId}?child=${child}`));
+      if (how === "draft") {
+        await expect(p.getByTestId("portal-lesson-ai-label")).toHaveText(label);
+        expect(await noOverflow(p)).toBeLessThanOrEqual(0);
+        await shot(p, info, "portal-lesson-ai");
+        await p.goto(centerUrl(baseURL, CENTER_A.label, `/portal/attendance?child=${child}`));
+        await expect(p.getByTestId("portal-attendance-ai-label").first()).toHaveText(label);
+        expect(await noOverflow(p)).toBeLessThanOrEqual(0);
+        await shot(p, info, "portal-attendance-ai");
+      } else {
+        await expect(p.getByTestId("portal-lesson-ai-label")).toHaveCount(0);
+        await shot(p, info, "portal-lesson-typed");
+        await p.goto(centerUrl(baseURL, CENTER_A.label, `/portal/attendance?child=${child}`));
+        await expect(p.getByTestId("portal-attendance-ai-label")).toHaveCount(0);
+      }
+    });
+  }
 });
