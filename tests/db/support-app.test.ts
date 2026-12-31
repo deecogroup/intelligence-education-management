@@ -20,6 +20,7 @@ import { hashSessionToken } from "../../src/lib/auth/token";
 import {
   checkOtherDatabases, createAccount, disableAccount, listAccounts, resetAccount, unlockAccount,
 } from "../../scripts/admin-account-lib.mts";
+import { SEED_PASSWORD } from "../../scripts/db/seed-data.mts";
 import { A, asAdmin, cleanUp, connect, decide, maintenance, NO_SUPPORT_LOGIN, openVisit, request, viewOpen } from "./support-access-helpers";
 import { dbTestEnv } from "./load-env";
 
@@ -175,6 +176,22 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support: sign-in, setup and views (A
       expect(await signInAdmin({ email: a.email, password: PASSWORD, code, ip: ip() }, { db, keys })).toEqual(refused);
       const [{ n, unused }] = await maintenance(owner, (q) => q`select count(*)::int as n, count(*) filter (where used_at is null)::int as unused from platform_admin_attempt`);
       expect({ n, unused }).toEqual({ n: 8, unused: 0 });
+    });
+
+    it("lets no center staff in: a staff email and password open nothing, also for an account with the same email", async () => {
+      const staff = A.users.map((u) => u.email);
+      expect(staff.length).toBeGreaterThan(5);
+      for (const email of staff) {
+        expect(await signInAdmin({ email, password: SEED_PASSWORD, code: "000000", ip: ip() }, { db, keys }), email).toEqual({ outcome: "refused" });
+      }
+      expect(await maintenance(owner, async (q) => (await q`select 1 from platform_admin_session`).length)).toBe(0);
+      // A support account is its own thing: the staff password of the same address is not its password.
+      const email = A.users.find((u) => u.role === "owner")!.email;
+      const { token } = await createAccount(owner, email, null);
+      const secret = (await startSetup(token, "x", { db, keys }))!;
+      await completeSetup({ token, sealed: secret.sealed, password: PASSWORD, code: await currentCode(secret.secretText) }, "x", { db, keys });
+      const code = await currentCode(secret.secretText, email);
+      expect(await signInAdmin({ email, password: SEED_PASSWORD, code, ip: ip() }, { db, keys })).toEqual({ outcome: "refused" });
     });
 
     it("refuses a locked account even with the right password and code, with the same answer", async () => {

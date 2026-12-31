@@ -301,11 +301,21 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support access (0194)", () => {
       expect(await stateOf(expired.id)).toBe("expired");
       expect([await ownerEnd(c.app, expired.id), await visitEnd(expired.id)]).toEqual(["not_possible", "not_possible"]);
       expect((await entries(c.owner, expired.id)).map((e) => e.action)).toEqual(["support.requested", "support.approved", "support.opened", "support.viewed"]);
+      expect((await notices(c.owner, expired.id)).map((n) => n.kind)).toEqual(["support.requested", "support.opened"]); // running out tells nobody
       await viewOpen(c.support, session, expired.id);
       expect((await entries(c.owner, expired.id)).at(-1)).toMatchObject({ action: "support.refused", data: { refusal: "expired" } });
 
       const suspended = await over(() => setTenant(A, "suspended")).finally(() => setTenant(A, "active"));
       expect(suspended.result).toBe("42501");
+      await visitEnd(suspended.id); // one open visit per person
+      // Past requests leave the 24-hour count of three per person and center.
+      for (const id of [ended.id, expired.id, suspended.id]) await age(c.owner, id, "2 days");
+
+      const signedOut = await over(() => asAdmin(c.support, session, (q) => q`select app_admin_sign_out()`));
+      expect(signedOut.result).toBe("42501");
+      session = await signIn(c.owner, c.support, admin);
+      const disabled = await over(() => c.owner`select app_admin_account_disable(${admin.id})`);
+      expect(disabled.result).toBe("42501");
     });
 
     it("a whole visit changes nothing in the center but its own rows, the audit log and the notices", async () => {

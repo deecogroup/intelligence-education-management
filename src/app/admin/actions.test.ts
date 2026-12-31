@@ -5,7 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const request = vi.hoisted(() => ({ origin: "http://mau-a.localhost:3000" }));
 const site = vi.hoisted(() => ({ kind: "tenant" as "tenant" | "apex" | "admin" | "not-found" }));
-const calls = vi.hoisted(() => ({ visits: vi.fn(), signIn: vi.fn(), setup: vi.fn(), signOut: vi.fn(), session: vi.fn(), setCookie: vi.fn(), staffSignIn: vi.fn() }));
+const calls = vi.hoisted(() => ({ visits: vi.fn(), signIn: vi.fn(), setup: vi.fn(), signOut: vi.fn(), session: vi.fn(), setCookie: vi.fn(), staffSignIn: vi.fn(), center: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/features/support-access/center/flag", () => ({ supportAccessEnabled: () => true }));
+vi.mock("@/db", async (original) => ({ ...(await original<typeof import("@/db")>()), withTenant: calls.center }));
 
 vi.mock("@/lib/tenancy/current", () => ({ getCurrentSite: async () => ({ kind: site.kind }) }));
 vi.mock("next/headers", () => ({
@@ -46,6 +49,7 @@ import {
 import { completeAdminSetup } from "./setup/[token]/actions";
 import { adminSignIn } from "./sign-in/actions";
 import { signIn } from "@/lib/auth/actions";
+import { cancelSupportApprovalAction, decideSupportAccessAction, endSupportAccessAction } from "@/features/support-access/center/actions";
 
 const form = () => {
   const f = new FormData();
@@ -98,6 +102,17 @@ describe("admin actions posted to another host", () => {
     expect(calls.signOut).not.toHaveBeenCalled();
     for (const action of signedInActions) await action(form());
     expect(calls.visits).not.toHaveBeenCalled();
+  });
+});
+
+describe("center owner actions posted to the support host", () => {
+  it("find no staff session there, whatever cookie comes along", async () => {
+    vi.clearAllMocks();
+    site.kind = "admin";
+    for (const action of [decideSupportAccessAction, cancelSupportApprovalAction, endSupportAccessAction]) {
+      await expect(action({ id: "00000000-0000-4000-8000-000000000001", decision: "approved" })).rejects.toThrow("NEXT_REDIRECT /login");
+    }
+    expect(calls.center).not.toHaveBeenCalled();
   });
 });
 

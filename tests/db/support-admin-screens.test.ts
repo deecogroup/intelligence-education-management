@@ -127,6 +127,35 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support: the admin screens' service 
     await age(owner, r.id, "2 days");
   });
 
+  it("answers another support person 'not found' for this one's request and visit ids, and records nothing", async () => {
+    const r = await ask();
+    expect(await decide(app, r.id)).toBe("ok");
+    const otherAdmin = await createAdmin(owner, support);
+    await maintenance(owner, (q) => q`update platform_admin_credential set totp_secret_encrypted = ${totpCipher(keys).encrypt(secret, otherAdmin.id)}
+                                       where platform_admin_id = ${otherAdmin.id}`);
+    const otherToken = randomBytes(32).toString("base64url");
+    const hash = await signIn(owner, support, otherAdmin);
+    await maintenance(owner, (q) => q`update platform_admin_session set token_hash = ${hashSessionToken(otherToken)} where token_hash = ${hash}`);
+    const other = (await adminSession(otherToken, db))!;
+    const attempt = async () => {
+      expect(await listRequests(other, options())).toEqual([]);
+      expect(await getRequest(other, r.id, options())).toBeNull();
+      expect(await withdrawRequest(other, r.id, options())).toBe("not_found");
+      expect(await endVisit(other, r.id, options())).toBe("not_found");
+      for (const view of ["overview", "delivery", "imports"] as const) expect(await readView(other, r.id, view, options())).toEqual({ kind: "not_found" });
+      await owner`update platform_admin_credential set last_totp_step = 0 where platform_admin_id = ${other.adminId}`;
+      expect(await openVisit(other, { id: r.id, code: code(), ip: null }, options())).toBe("not_found");
+    };
+    await attempt(); // approved, not opened
+    await freshStep();
+    expect(await openVisit(session, { id: r.id, code: code(), ip: null }, options())).toBe("ok");
+    await attempt(); // open
+    expect((await getRequest(session, r.id, options()))?.state).toBe("open");
+    expect((await entries(owner, r.id)).map((e) => e.action)).toEqual(["support.requested", "support.approved", "support.opened"]);
+    expect(await endVisit(session, r.id, options())).toBe("ok");
+    await age(owner, r.id, "2 days");
+  });
+
   it("support ends its own visit, and time running out closes it", async () => {
     for (const how of ["end", "expire"] as const) {
       const r = await ask();

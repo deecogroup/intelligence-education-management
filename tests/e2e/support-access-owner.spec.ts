@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { createAccount } from "../../scripts/admin-account-lib.mts";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { auditMarker, deleteSupportFixtures, deniedEntriesTagged, SEED, seedUser } from "./db";
+import { ageSupportAccess, auditMarker, deleteSupportFixtures, deniedEntriesTagged, SEED, seedUser } from "./db";
 import { signIn, signInTagged } from "./sign-in";
 
 test.skip(!process.env.CI && !process.env.DATABASE_SUPPORT_URL, "needs DATABASE_SUPPORT_URL (see .env.example)");
@@ -166,6 +166,29 @@ test("decline", async ({ page, baseURL }) => {
   await mine(page).getByRole("button", { name: "Từ chối" }).click();
   await expect(page.getByText("Đã từ chối yêu cầu truy cập.")).toBeVisible();
   await expect(historyRows(page).filter({ hasText: "Đã từ chối" })).toHaveCount(1);
+
+  // The other steps a request can take show in the audit log too, each with the support code (ADR 0027 §8).
+  const [declined] = await asSupport((q) => q<{ id: string }[]>`select id from app_support_request_list() where state = 'declined'`);
+  // Past requests leave the 24-hour count of three per person and center.
+  for (const r of await asSupport((q) => q<{ id: string }[]>`select id from app_support_request_list()`)) await ageSupportAccess(fixture.seed, r.id, "2 days");
+  const withdrawn = await ask("Trung tâm mẫu: yêu cầu sẽ được rút lại.");
+  await asSupport((q) => q`select app_support_request_withdraw(${withdrawn})`);
+  const cancelled = await ask("Trung tâm mẫu: duyệt rồi hủy duyệt.");
+  await page.goto(url(baseURL));
+  await mine(page).getByRole("button", { name: "Duyệt", exact: true }).click();
+  await mine(page).getByRole("button", { name: "Hủy duyệt" }).click();
+  await expect(page.getByText("Đã hủy duyệt yêu cầu truy cập.")).toBeVisible();
+
+  await page.goto(url(baseURL, "/staff/settings/audit-log"));
+  const rows = page.locator('[data-testid="audit-row"]:visible, [data-testid="audit-card"]:visible');
+  for (const [id, text] of [
+    [declined!.id, "Từ chối yêu cầu truy cập hỗ trợ"],
+    [withdrawn, "Rút yêu cầu truy cập hỗ trợ"],
+    [withdrawn, `Bộ phận hỗ trợ (${fixture.code})`],
+    [cancelled, "Hủy duyệt yêu cầu truy cập hỗ trợ"],
+  ] as const) {
+    await expect(rows.filter({ hasText: id.slice(0, 8) }).filter({ hasText: text }).first(), text).toBeVisible();
+  }
 });
 
 test("other staff are refused and audited", async ({ browser, baseURL }) => {
