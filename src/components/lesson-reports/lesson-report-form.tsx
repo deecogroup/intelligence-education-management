@@ -196,6 +196,10 @@ function EditableReport({
   // "Lưu báo cáo" with a summary draft still open asks first (#699); the note tells the form whether one is open.
   const [draftWarnOpen, setDraftWarnOpen] = useState(false);
   const summaryDraftOpen = useRef(false);
+  const draftTextRef = useRef<HTMLTextAreaElement>(null);
+  const saveBackRef = useRef<HTMLButtonElement>(null);
+  // After "Lưu không kèm bản tóm tắt" the reason dialog may open: focus must not be pulled back to the draft.
+  const keepFocusAway = useRef(false);
   const [pending, startTransition] = useTransition();
 
   const errorText = (e: AppError) =>
@@ -620,6 +624,7 @@ function EditableReport({
         onAccept={(teacherNote) =>
           update({ teacherNote, aiAssisted: teacherNote.trim() !== "" })
         }
+        draftTextRef={draftTextRef}
         onDraftOpenChange={(open) => {
           summaryDraftOpen.current = open;
         }}
@@ -692,7 +697,18 @@ function EditableReport({
       </div>
 
       <Dialog open={draftWarnOpen} onOpenChange={setDraftWarnOpen}>
-        <DialogContent data-testid="lesson-summary-save-confirm">
+        <DialogContent
+          data-testid="lesson-summary-save-confirm"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            saveBackRef.current?.focus();
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            if (!keepFocusAway.current) draftTextRef.current?.focus();
+            keepFocusAway.current = false;
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{t("summary.saveTitle")}</DialogTitle>
             <DialogDescription>{t("summary.saveBody")}</DialogDescription>
@@ -704,6 +720,7 @@ function EditableReport({
               className="h-touch md:h-10"
               data-testid="lesson-summary-save-without"
               onClick={() => {
+                keepFocusAway.current = true;
                 setDraftWarnOpen(false);
                 proceed();
               }}
@@ -712,6 +729,7 @@ function EditableReport({
             </Button>
             <Button
               type="button"
+              ref={saveBackRef}
               className="h-touch md:h-10"
               data-testid="lesson-summary-save-back"
               onClick={() => setDraftWarnOpen(false)}
@@ -746,6 +764,7 @@ function TeacherNote({
   onChange,
   onAccept,
   onDraftOpenChange,
+  draftTextRef,
   sessionId,
   canSummarize,
   getRequest,
@@ -757,6 +776,8 @@ function TeacherNote({
   onAccept: (value: string) => void;
   /** Whether a draft is open, so that saving the report can ask first. */
   onDraftOpenChange: (open: boolean) => void;
+  /** The draft's text box, where focus returns when a dialog closes. */
+  draftTextRef: React.RefObject<HTMLTextAreaElement | null>;
   sessionId: string;
   canSummarize: boolean;
   getRequest: () => Parameters<typeof requestLessonSummary>[1];
@@ -773,6 +794,7 @@ function TeacherNote({
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const draftRef = useRef<HTMLElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
   // Leaving the form cancels a call in flight.
   useEffect(() => () => abort.current?.abort(), []);
   const open = draft !== null;
@@ -795,7 +817,7 @@ function TeacherNote({
     const out: SummaryOutcome = await requestLessonSummary(sessionId, req, controller.signal);
     if (controller.signal.aborted || abort.current !== controller) return;
     // Only now does a new draft take the place of the old one; a failure keeps the old one.
-    // (The teacher may have edited the old draft while waiting, hence the updater.)
+    // (The draft text box is read-only while waiting, so the old draft cannot change under the new one.)
     setDraft((d) => applyOutcome(d, out).draft);
     setPhase(applyOutcome(null, out).phase);
     setSeen((n) => n + 1);
@@ -890,6 +912,8 @@ function TeacherNote({
             value={draft.text}
             aria-label={ts("draftLabel")}
             data-testid="lesson-summary-text"
+            ref={draftTextRef}
+            readOnly={writing}
             onChange={(e) => setDraft({ ...draft, text: e.target.value })}
           />
           <div className="flex flex-wrap gap-2" data-testid="lesson-summary-draft-actions">
@@ -914,7 +938,17 @@ function TeacherNote({
         </section>
       )}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent data-testid="lesson-summary-replace-confirm">
+        <DialogContent
+          data-testid="lesson-summary-replace-confirm"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            keepRef.current?.focus();
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            draftTextRef.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{ts("replaceTitle")}</DialogTitle>
             <DialogDescription>{ts("replaceBody")}</DialogDescription>
@@ -934,6 +968,7 @@ function TeacherNote({
             </Button>
             <Button
               type="button"
+              ref={keepRef}
               className="h-touch md:h-10"
               data-testid="lesson-summary-replace-keep"
               onClick={() => setConfirmOpen(false)}

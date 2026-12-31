@@ -21,7 +21,7 @@ import { randomTestIp, signIn } from "./sign-in";
 
 // "Viết tóm tắt" on the teacher's lesson report (issue #138, ADR 0031 sections 4, 5 and 7), with the fake AI. Needs
 // FEATURE_LESSON_SUMMARY=on, which the default e2e server keeps off (the isolation spec relies on 404 with it off), so
-// this spec runs only with E2E_LESSON_SUMMARY=on (playwright.config.ts; its own step in CI). At 375 and 1280 px:
+// this spec runs only with E2E_LESSON_SUMMARY=on (playwright.config.ts; its own step in CI). A local server already running without the flag is reused (reuseExistingServer), so stop it and let Playwright start a fresh one with E2E_LESSON_SUMMARY=on. At 375 and 1280 px:
 // write, edit, accept, save; discard; error under the button and the report still saved; names removed notice; no
 // topic. The setting `lesson_summary.ai_enabled` is switched on for the seed center (it only matters with the flag on).
 test.skip(process.env.E2E_LESSON_SUMMARY !== "on", "needs FEATURE_LESSON_SUMMARY=on (E2E_LESSON_SUMMARY=on)");
@@ -231,9 +231,11 @@ test("Viết tóm tắt with a draft open: untouched is replaced silently, edite
   await page.getByTestId("lesson-summary-write").click();
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("heading", { name: "Thay bản nháp hiện tại?" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Giữ bản hiện tại" })).toBeFocused();
   await shot(page, info, "replace-confirm");
   await sheet.getByRole("button", { name: "Giữ bản hiện tại" }).click();
   await expect(sheet).toHaveCount(0);
+  await expect(text).toBeFocused();
   await expect(text).toHaveValue("Bản đã sửa (mẫu).");
   expect(calls).toBe(2);
 
@@ -262,16 +264,39 @@ test("saving with a draft open asks first: go back keeps everything, save withou
   await page.getByTestId("lesson-report-save").click();
   const confirm = page.getByTestId("lesson-summary-save-confirm");
   await expect(confirm.getByRole("heading", { name: "Còn một bản tóm tắt chưa dùng" })).toBeVisible();
+  await expect(confirm.getByRole("button", { name: "Quay lại xem bản tóm tắt" })).toBeFocused();
   await shot(page, info, "save-confirm");
   await confirm.getByRole("button", { name: "Quay lại xem bản tóm tắt" }).click();
   await expect(confirm).toHaveCount(0);
   await expect(page.getByTestId("lesson-summary-draft")).toBeVisible();
+  await expect(page.getByTestId("lesson-summary-text")).toBeFocused();
   expect(await lessonReportOf(SEED.A, sessionId)).toBeNull();
 
   await page.getByTestId("lesson-report-save").click();
   await confirm.getByRole("button", { name: "Lưu không kèm bản tóm tắt" }).click();
   await expect(page.getByText("Đã lưu báo cáo buổi học.")).toBeVisible();
   await expect.poll(async () => (await lessonReportOf(SEED.A, sessionId))?.teacher_note).toBe(NOTE);
+});
+
+test("an edit typed while a new draft is being written is not lost: the draft box is read-only then", async ({ page, baseURL }) => {
+  await openReport(page, baseURL, "L");
+  const text = page.getByTestId("lesson-summary-text");
+  await page.getByTestId("lesson-summary-write").click();
+  await expect(text).toBeVisible();
+  await expect(page.getByTestId("lesson-summary-write")).toBeEnabled();
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/lesson-reports/*/summary", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByTestId("lesson-summary-write").click();
+  await expect(page.getByTestId("lesson-summary-writing")).toBeVisible();
+  await expect(text).toHaveAttribute("readonly", "");
+  await expect(text).toBeEnabled();
+  release();
+  await expect(page.getByTestId("lesson-summary-writing")).toHaveCount(0);
+  await expect(text).not.toHaveAttribute("readonly", "");
 });
 
 // #699 item 5 (ADR 0031 section 9): the parent is told when a draft was accepted. One session of a portal family,
