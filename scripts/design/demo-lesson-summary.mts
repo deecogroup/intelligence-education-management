@@ -154,7 +154,7 @@ export const PAGES: {
     id: "parent-ai",
     kind: "parent",
     label: "8. Phụ huynh xem (có nhãn AI)",
-    note: "Phụ huynh (và học viên) xem bài học như màn hình thật /portal/learning/…: nhãn nhỏ, màu nhạt, nằm ngay dưới nhận xét của giáo viên, không có nút bấm, không chiếm chỗ. Chữ nhãn: phương án A. Hiện nay màn hình thật chưa có nhãn.",
+    note: "Phụ huynh (và học viên) xem bài học như màn hình thật /portal/learning/…: nhãn nhỏ, màu nhạt, nằm ngay dưới nhận xét của giáo viên, không có nút bấm, không chiếm chỗ. Chữ nhãn: phương án A. Màn hình thật nay đã có nhãn này (#699), ở trang bài học và danh sách điểm danh của cổng phụ huynh.",
     body: parentLesson(labelChip(LABEL_A)),
   },
   {
