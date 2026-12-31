@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kiểm tra file lớp học</title>
+<link rel="stylesheet" href="/intelligence-education-management/consent-demo.css">
+<link rel="stylesheet" href="/intelligence-education-management/alerts-shell-demo.css">
+<link rel="stylesheet" href="/intelligence-education-management/owner-alerts-demo.css">
+<link rel="stylesheet" href="/intelligence-education-management/import-schedule-demo.css">
+</head>
+<body class="cd"><div class="cd-strip"><details><summary>Minh họa các bước của màn hình nhập dữ liệu (#177). Dữ liệu mẫu, không lưu. Xem các màn hình khác</summary><ul>
+<li><a href="/intelligence-education-management/design/177/upload">Bước 1: chọn loại dữ liệu mới (chủ trung tâm)</a></li><li><a href="/intelligence-education-management/design/177/upload-hr">Bước 1: nhân sự chỉ thấy file giáo viên</a></li><li><a href="/intelligence-education-management/design/177/teachers-check">Bước 3: file giáo viên, chọn giáo viên đã có</a></li><li aria-current="page"><a href="/intelligence-education-management/design/177/classes-schedule-fix">Bước 3: file lớp học, lịch không đọc được</a></li><li><a href="/intelligence-education-management/design/177/classes-clash-owner">Bước 3: file lớp học, trùng lịch (chủ trung tâm)</a></li><li><a href="/intelligence-education-management/design/177/classes-clash-sales">Bước 3: file lớp học, trùng lịch (tư vấn viên)</a></li><li><a href="/intelligence-education-management/design/177/classes-confirm">Bước 4: xác nhận nhập lớp học</a></li><li><a href="/intelligence-education-management/design/177/undo-blocked">Hoàn tác bị từ chối, nêu rõ dữ liệu đã dùng</a></li><li class="grp"><a href="/intelligence-education-management/">Về trang chọn vai trò</a></li></ul></details></div>
+<main class="is-main" id="main"><div class="stack-sm"><h1>Kiểm tra file lớp học</h1><p class="small muted">Trung tâm Mẫu A · Tư vấn viên (Mẫu)</p></div>
+<p class="is-steps"><span>Bước 1: Tải file</span><span>Bước 2: Ghép cột</span><span class="on" aria-current="step">Bước 3: Kiểm tra dữ liệu</span><span>Bước 4: Xác nhận nhập</span><span>Bước 5: Kết quả</span></p>
+<div class="is-row err"><div class="head"><strong>MN-03 · Lớp Mầm non 3 (Mẫu)</strong><span class="chip chip-none">Không đọc được lịch học</span></div>
+<p>Trong file: <span class="is-quote">T6-T2 18:00-19:30</span></p>
+<p class="small muted">Khoảng ngày viết ngược hoặc chưa rõ (ví dụ “T6-T2” hay “T2-T4-T6”) nên hệ thống không tự đoán. Khoảng ngày cần đi từ ngày đầu đến ngày cuối, như “T2-T6” (thứ hai đến thứ sáu). Hãy nhập các buổi trong tuần, hoặc bỏ qua lớp này, hoặc sửa file rồi tải lại.</p>
+<div class="stack"><strong>Nhập các buổi trong tuần</strong><div class="is-slots"><div class="field"><label class="label" for="d1">Thứ</label><select class="input" id="d1"><option selected>Hai</option><option>Ba</option><option>Tư</option><option>Năm</option><option>Sáu</option><option>Bảy</option><option>Chủ nhật</option></select></div><div class="field"><label class="label" for="s1">Bắt đầu</label><input class="input" id="s1" value="18:00"></div><div class="field"><label class="label" for="e1">Kết thúc</label><input class="input" id="e1" value="19:30"></div></div><div class="is-slots"><div class="field"><label class="label" for="d3">Thứ</label><select class="input" id="d3"><option>Hai</option><option>Ba</option><option selected>Tư</option><option>Năm</option><option>Sáu</option><option>Bảy</option><option>Chủ nhật</option></select></div><div class="field"><label class="label" for="s3">Bắt đầu</label><input class="input" id="s3" value="18:00"></div><div class="field"><label class="label" for="e3">Kết thúc</label><input class="input" id="e3" value="19:30"></div></div><div class="is-actions"><button class="btn" type="button">Thêm buổi</button><button class="btn btn-primary" type="button">Dùng lịch này</button></div></div>
+<div class="is-actions"><button class="btn" type="button">Bỏ qua lớp này</button></div></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Thêm thưởng / khấu trừ</title>
+<link rel="stylesheet" href="/intelligence-education-management/consent-demo.css">
+<link rel="stylesheet" href="/intelligence-education-management/alerts-shell-demo.css">
+<link rel="stylesheet" href="/intelligence-education-management/owner-alerts-demo.css">
+<link rel="stylesheet" href="/intelligence-education-management/pay-correction-demo.css">
+</head>
+<body class="cd"><div class="cd-strip"><details><summary>Bản thiết kế đề xuất (#317), chưa có trong ứng dụng. Dữ liệu mẫu, không lưu. Xem các màn hình khác</summary><ul>
+<li><a href="/intelligence-education-management/design/317/adjust-before">Trước: hộp thoại Thêm thưởng / khấu trừ</a></li><li><a href="/intelligence-education-management/design/317/adjust-off">Sau: hộp thoại, chưa chọn sửa dòng cũ</a></li><li><a href="/intelligence-education-management/design/317/adjust-on">Sau: đã chọn dòng của kỳ lương trước</a></li><li><a href="/intelligence-education-management/design/317/adjust-empty">Sau: không có dòng nào để sửa</a></li><li aria-current="page"><a href="/intelligence-education-management/design/317/adjust-error">Sau: lỗi khi dòng không hợp lệ</a></li><li><a href="/intelligence-education-management/design/317/pay-before">Trước: Lương của tôi, kế toán hoặc nhân sự</a></li><li><a href="/intelligence-education-management/design/317/pay-after">Sau: Lương của tôi, kế toán hoặc nhân sự</a></li><li><a href="/intelligence-education-management/design/317/pay-rates-before">Trước: Đơn giá dạy của tôi, kế toán hoặc nhân sự</a></li><li><a href="/intelligence-education-management/design/317/pay-rates-after">Sau: Đơn giá dạy của tôi, kế toán hoặc nhân sự</a></li><li class="grp"><a href="/intelligence-education-management/">Về trang chọn vai trò</a></li></ul></details></div>
+<div class="oa-wrap"><aside class="s-side"><div class="s-brand"><span class="p-logo" aria-hidden="true">A</span>Trung tâm Mẫu A</div>
+<nav class="s-nav" aria-label="Điều hướng chính"><a href="/intelligence-education-management/design/317/adjust-error" aria-current="page">Bảng lương</a><a href="/intelligence-education-management/design/317/adjust-error">Giáo viên</a><a href="/intelligence-education-management/design/317/adjust-error">Báo cáo</a></nav></aside>
+<div><header class="oa-bar"><a class="ap-menu" style="display:inline-grid" href="/intelligence-education-management/design/317/adjust-error" aria-label="Mở menu"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></a>
+<div class="grow"><strong>Trung tâm Mẫu A</strong><span class="small muted" style="display:block">Chủ trung tâm (Mẫu)</span></div></header>
+<main class="oa-main" id="main"><div class="stack-sm"><h1>Giáo viên A (Mẫu)</h1><p class="small muted">Kỳ lương 12/2026 · Chi nhánh 1 · Phiếu lương nháp</p></div>
+<div><a class="btn" href="/intelligence-education-management/design/317/adjust-error">+ Thêm thưởng / khấu trừ</a></div>
+<div class="tbl-wrap"><table class="tbl"><tbody><tr><td>Buổi dạy 03/12/2026, lớp TN1-A</td><td style="text-align:right">450.000 ₫</td></tr><tr><td>Buổi dạy 05/12/2026, lớp TN1-A</td><td style="text-align:right">450.000 ₫</td></tr></tbody></table></div></main></div></div>
+<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="d-t">
+<div class="stack-sm"><h2 id="d-t">Thêm thưởng hoặc khấu trừ</h2><p class="small muted">Khoản này được ghi thành một dòng điều chỉnh trên phiếu lương nháp của giáo viên tại chi nhánh đã chọn. Giáo viên sẽ thấy ghi chú khi phiếu lương được duyệt.</p></div>
+<form class="stack" onsubmit="return false">
+<div class="field"><label class="label" for="k">Loại</label><select class="input" id="k"><option>Thưởng</option><option>Khấu trừ</option></select></div>
+<div class="field"><label class="label" for="b">Chi nhánh</label><select class="input" id="b"><option>Chi nhánh 1</option></select></div>
+<div class="pc-corr"><label class="opt"><input type="checkbox" checked><span>Khoản này sửa một dòng ở một kỳ lương trước đó</span></label>
+<div class="pc-corr-body"><div class="field"><label class="label" for="corr-line">Dòng cần sửa <span class="req" aria-hidden="true">*</span></label>
+<select class="input" id="corr-line" aria-invalid="true" aria-describedby="corr-help corr-err"><option selected>Chọn dòng cần sửa</option><optgroup label="Kỳ lương 11/2026"><option>12/11/2026 · Buổi dạy · TN1-A · 450.000 ₫</option><option>14/11/2026 · Buổi dạy · TN1-A · 450.000 ₫</option><option>Thưởng · 500.000 ₫ · Thưởng chuyên cần</option></optgroup><optgroup label="Kỳ lương 10/2026"><option>29/10/2026 · Buổi dạy · TN1-A · 450.000 ₫</option><option>Khấu trừ · 100.000 ₫ · Trừ nhầm buổi nghỉ</option></optgroup></select>
+<p class="hint" id="corr-help">Chỉ có các dòng trong phiếu lương đã duyệt của giáo viên này, cùng chi nhánh, ở các kỳ lương trước. Dòng cũ giữ nguyên; khoản này nằm trên phiếu lương nháp của kỳ này.</p>
+
+<p class="err" id="corr-err" role="alert">Chỉ điều chỉnh được một dòng trong phiếu lương đã duyệt của giáo viên này, cùng chi nhánh và ở kỳ lương trước.</p></div></div></div>
+<div class="field"><label class="label" for="a">Số tiền</label><input class="input" id="a" inputmode="numeric" value="" aria-describedby="a-h"><p class="hint" id="a-h">Nhập số tiền dương, ví dụ 500.000. Khấu trừ sẽ được trừ vào tổng tiền.</p></div>
+<div class="field"><label class="label" for="n">Ghi chú</label><textarea class="textarea" id="n" aria-describedby="n-h"></textarea><p class="hint" id="n-h">Bắt buộc. Ghi rõ lý do để giáo viên và người duyệt hiểu.</p></div>
+<div class="dialog-actions"><button class="btn btn-primary" type="submit">Thêm</button><a class="btn" href="/intelligence-education-management/design/317/adjust-error">Hủy</a></div>
+</form></div></div>
+</body>
+</html>

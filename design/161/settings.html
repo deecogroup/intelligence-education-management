@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cảnh báo</title>
+<link rel="stylesheet" href="/intelligence-education-management/consent-demo.css">
+<link rel="stylesheet" href="/intelligence-education-management/alerts-shell-demo.css">
+<link rel="stylesheet" href="/intelligence-education-management/owner-alerts-demo.css">
+</head>
+<body class="cd"><div class="cd-strip"><details><summary>Bản thiết kế đề xuất (#161), chưa hoàn thiện trong ứng dụng. Dữ liệu mẫu, không lưu. Xem các màn hình khác</summary><ul>
+<li class="grp">Cài đặt (chủ trung tâm)</li><li aria-current="page"><a href="/intelligence-education-management/design/161/settings">Cài đặt, Cảnh báo (chủ trung tâm)</a></li><li><a href="/intelligence-education-management/design/161/settings-error">Cài đặt, Cảnh báo: giá trị ngoài khoảng cho phép</a></li><li class="grp">Trang tổng quan</li><li><a href="/intelligence-education-management/design/161/overview">Hiệu quả kinh doanh: bảng cảnh báo (chủ trung tâm)</a></li><li><a href="/intelligence-education-management/design/161/overview-manager">Hiệu quả kinh doanh: bảng cảnh báo (quản lý chi nhánh 1)</a></li><li><a href="/intelligence-education-management/design/161/overview-none">Hiệu quả kinh doanh: không có cảnh báo (không hiện bảng)</a></li><li class="grp">Thông báo</li><li><a href="/intelligence-education-management/design/161/bell">Thông báo: cảnh báo trong chuông</a></li>
+<li class="grp"><a href="/intelligence-education-management/">Về trang chọn vai trò</a></li></ul></details></div>
+<div class="oa-wrap"><aside class="s-side"><div class="s-brand"><span class="p-logo" aria-hidden="true">A</span>Trung tâm Mẫu A</div>
+<nav class="s-nav" aria-label="Điều hướng chính"><a href="/intelligence-education-management/design/161/overview">Hiệu quả kinh doanh</a><a href="/intelligence-education-management/design/161/settings">Cần duyệt</a><a href="/intelligence-education-management/design/161/settings">Học viên</a><a href="/intelligence-education-management/design/161/settings">Lớp học</a><a href="/intelligence-education-management/design/161/settings">Học phí</a><a href="/intelligence-education-management/design/161/settings">Cài đặt</a><a class="sub" href="/intelligence-education-management/design/161/settings">Quy định của trung tâm</a><a class="sub" href="/intelligence-education-management/design/161/settings" aria-current="page">Cảnh báo</a><a class="sub" href="/intelligence-education-management/design/161/settings">Xuất dữ liệu</a></nav></aside>
+<div><header class="oa-bar"><a class="ap-menu" style="display:inline-grid" href="/intelligence-education-management/design/161/overview" aria-label="Mở menu"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></a>
+<div class="grow"><strong>Trung tâm Mẫu A</strong><span class="small muted" style="display:block">Chủ trung tâm (Mẫu)</span></div><a class="oa-bellbtn" href="/intelligence-education-management/design/161/bell" aria-label="Thông báo, 3 chưa đọc"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg><span class="dot">3</span></a></header>
+<main class="oa-main" id="main"><div class="stack-sm"><h1>Cảnh báo</h1><p class="small muted">Mỗi sáng hệ thống kiểm tra từng chi nhánh và báo cho bạn khi có việc cần chú ý. Mỗi cảnh báo chỉ báo một lần khi bắt đầu, rồi nằm trên trang Hiệu quả kinh doanh cho đến khi hết. Tắt một cảnh báo thì nó biến mất khỏi trang ngay.</p><p class="small muted">Ngưỡng dùng chung cho mọi chi nhánh. Thay đổi có hiệu lực ở lần kiểm tra sáng hôm sau; cảnh báo đã tắt ẩn ngay.</p></div>
+
+<section class="card" aria-labelledby="g-title"><div class="card-h"><h2 id="g-title">Cảnh báo</h2></div><div class="oa-group"><div class="oa-row"><label class="oa-switch"><input type="checkbox" checked aria-describedby="behind_target-help"><span class="lbl"><strong>Cảnh báo chậm chỉ tiêu doanh số</strong><span class="small muted" id="behind_target-help">Báo cho chủ trung tâm khi doanh số tháng này của một chi nhánh thấp hơn mức cần đạt tính theo ngày. Chi nhánh chưa có chỉ tiêu doanh số thì không bao giờ có cảnh báo này.</span></span></label>
+<div class="oa-fields"><div class="field"><label class="label" for="behind_target-0">Bắt đầu kiểm tra từ ngày</label>
+<div class="oa-num"><input class="input" id="behind_target-0" inputmode="numeric" value="10" aria-describedby="behind_target-0-h"><span class="u">ngày</span></div>
+<p class="hint" id="behind_target-0-h">Ngày trong tháng bắt đầu so sánh doanh số với chỉ tiêu. Những ngày đầu tháng doanh số còn ít nên chưa kiểm tra.</p>
+<p class="hint">Từ 1 đến 28 ngày · Mặc định: 10 ngày</p>
+</div><div class="field"><label class="label" for="behind_target-1">Mức cần đạt so với chỉ tiêu theo ngày</label>
+<div class="oa-num"><input class="input" id="behind_target-1" inputmode="numeric" value="80" aria-describedby="behind_target-1-h"><span class="u">%</span></div>
+<p class="hint" id="behind_target-1-h">Cảnh báo khi doanh số từ đầu tháng thấp hơn tỷ lệ phần trăm này của chỉ tiêu tính theo số ngày đã qua. Ví dụ 80: đến giữa tháng, doanh số dưới 40% chỉ tiêu tháng thì báo.</p>
+<p class="hint">Từ 1 đến 100 % · Mặc định: 80 %</p>
+</div></div></div><div class="oa-row"><label class="oa-switch"><input type="checkbox" checked aria-describedby="renewals_drop-help"><span class="lbl"><strong>Cảnh báo tỷ lệ gia hạn giảm</strong><span class="small muted" id="renewals_drop-help">Báo khi tỷ lệ gia hạn của tháng trước giảm so với ba tháng trước đó. Gia hạn đang chờ kết quả không được tính.</span></span></label>
+<div class="oa-fields"><div class="field"><label class="label" for="renewals_drop-0">Mức giảm tỷ lệ gia hạn</label>
+<div class="oa-num"><input class="input" id="renewals_drop-0" inputmode="numeric" value="10" aria-describedby="renewals_drop-0-h"><span class="u">%</span></div>
+<p class="hint" id="renewals_drop-0-h">Số điểm phần trăm tỷ lệ gia hạn tháng trước thấp hơn ba tháng trước đó thì báo. Ví dụ 10: từ 80% xuống 70% là báo.</p>
+<p class="hint">Từ 1 đến 100 % · Mặc định: 10 %</p>
+</div><div class="field"><label class="label" for="renewals_drop-1">Số gia hạn đã có kết quả tối thiểu</label>
+<div class="oa-num"><input class="input" id="renewals_drop-1" inputmode="numeric" value="5" aria-describedby="renewals_drop-1-h"></div>
+<p class="hint" id="renewals_drop-1-h">Mỗi giai đoạn cần có ít nhất chừng này gia hạn đã có kết quả (đã gia hạn hoặc không gia hạn) thì mới so sánh, để số ít không gây báo nhầm.</p>
+<p class="hint">Từ 1 đến 1000 · Mặc định: 5</p>
+</div></div></div><div class="oa-row"><label class="oa-switch"><input type="checkbox" checked aria-describedby="overdue_high-help"><span class="lbl"><strong>Cảnh báo học phí quá hạn cao</strong><span class="small muted" id="overdue_high-help">Báo khi tổng học phí quá hạn của một chi nhánh vượt mức bên dưới.</span></span></label>
+<div class="oa-fields"><div class="field"><label class="label" for="overdue_high-0">Mức học phí quá hạn gây cảnh báo</label>
+<div class="oa-num"><input class="input" id="overdue_high-0" inputmode="numeric" value="20.000.000" aria-describedby="overdue_high-0-h"><span class="u">₫</span></div>
+<p class="hint" id="overdue_high-0-h">Cảnh báo khi tổng học phí quá hạn của chi nhánh lớn hơn số tiền này.</p>
+<p class="hint">Từ 1.000.000 đến 10.000.000.000 ₫ · Mặc định: 20.000.000 ₫</p>
+</div></div></div><div class="oa-row"><label class="oa-switch"><input type="checkbox" checked aria-describedby="class_under_minimum-help"><span class="lbl"><strong>Cảnh báo lớp chưa đủ sĩ số</strong><span class="small muted" id="class_under_minimum-help">Báo khi có lớp đã mở, hoặc lớp chờ mở sắp khai giảng, mà số học viên ít hơn sĩ số tối thiểu. Lớp không đặt sĩ số tối thiểu thì không tính.</span></span></label>
+<div class="oa-fields"><div class="field"><label class="label" for="class_under_minimum-0">Lớp chờ mở được báo trước ngày khai giảng</label>
+<div class="oa-num"><input class="input" id="class_under_minimum-0" inputmode="numeric" value="14" aria-describedby="class_under_minimum-0-h"><span class="u">ngày</span></div>
+<p class="hint" id="class_under_minimum-0-h">Lớp chờ mở lớp được kiểm tra khi còn chừng này ngày nữa đến ngày khai giảng. Lớp đã mở lớp luôn được kiểm tra.</p>
+<p class="hint">Từ 0 đến 90 ngày · Mặc định: 14 ngày</p>
+</div></div></div><div class="oa-row"><label class="oa-switch"><input type="checkbox" checked aria-describedby="leavers_spike-help"><span class="lbl"><strong>Cảnh báo học viên ngừng học tăng</strong><span class="small muted" id="leavers_spike-help">Báo khi số học viên ngừng học của tháng trước ở một chi nhánh tăng cao so với trung bình ba tháng trước đó.</span></span></label>
+<div class="oa-fields"><div class="field"><label class="label" for="leavers_spike-0">Mức tăng học viên ngừng học</label>
+<div class="oa-num"><input class="input" id="leavers_spike-0" inputmode="numeric" value="50" aria-describedby="leavers_spike-0-h"><span class="u">%</span></div>
+<p class="hint" id="leavers_spike-0-h">Cảnh báo khi số học viên ngừng học tháng trước cao hơn trung bình mỗi tháng của ba tháng trước đó từ tỷ lệ phần trăm này. Ví dụ 50: trung bình 6 học viên, tháng trước 9 học viên thì báo.</p>
+<p class="hint">Từ 1 đến 1000 % · Mặc định: 50 %</p>
+</div><div class="field"><label class="label" for="leavers_spike-1">Số học viên ngừng học tối thiểu</label>
+<div class="oa-num"><input class="input" id="leavers_spike-1" inputmode="numeric" value="5" aria-describedby="leavers_spike-1-h"></div>
+<p class="hint" id="leavers_spike-1-h">Chỉ báo khi tháng trước có ít nhất chừng này học viên ngừng học, để số ít không gây báo nhầm.</p>
+<p class="hint">Từ 1 đến 1000 · Mặc định: 5</p>
+</div></div></div><div class="oa-row"><label class="oa-switch"><input type="checkbox" checked aria-describedby="approvals_waiting-help"><span class="lbl"><strong>Cảnh báo việc chờ duyệt lâu</strong><span class="small muted" id="approvals_waiting-help">Báo cho chủ trung tâm khi có việc trong mục Cần duyệt đã chờ quá lâu. Cảnh báo này tính cho cả trung tâm, không theo chi nhánh.</span></span></label>
+<div class="oa-fields"><div class="field"><label class="label" for="approvals_waiting-0">Thời gian chờ duyệt gây cảnh báo</label>
+<div class="oa-num"><input class="input" id="approvals_waiting-0" inputmode="numeric" value="48" aria-describedby="approvals_waiting-0-h"><span class="u">giờ</span></div>
+<p class="hint" id="approvals_waiting-0-h">Cảnh báo khi có việc chờ duyệt từ chừng này giờ trở lên.</p>
+<p class="hint">Từ 1 đến 720 giờ · Mặc định: 48 giờ</p>
+</div></div></div><div class="oa-row"><label class="oa-switch"><input type="checkbox" aria-describedby="acc-help"><span class="lbl"><strong>Kế toán xem được cảnh báo</strong><span class="small muted" id="acc-help">Khi bật, kế toán thấy và nhận thông báo các cảnh báo của chi nhánh mình (không gồm cảnh báo việc chờ duyệt). Mặc định tắt: chỉ chủ trung tâm và quản lý chi nhánh.</span></span></label></div></div>
+<div class="oa-save"><a class="btn" href="/intelligence-education-management/design/161/settings">Bỏ thay đổi</a><a class="btn btn-primary" href="/intelligence-education-management/design/161/settings">Lưu thay đổi</a></div></section></main></div></div></body>
+</html>
