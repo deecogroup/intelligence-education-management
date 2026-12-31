@@ -6,6 +6,8 @@ import {
   lessonSummaryDemoPages,
 } from "./demo-lesson-summary.mts";
 
+const NO_BUTTON = ["off", "parent-ai", "parent-manual", "parent-wording", "scroll-draft"];
+
 describe("design pages of the AI lesson summary (#138)", () => {
   it("lists every page as design-only", () => {
     const listed = DESIGN_ONLY_PAGES.filter((p) =>
@@ -27,6 +29,14 @@ describe("design pages of the AI lesson summary (#138)", () => {
         pages[`${LESSON_SUMMARY_DEMO_DIR}/${p.id}.html`].includes(
           'class="btn write"',
         ),
-      ).toBe(p.id !== "off");
+      ).toBe(!NO_BUTTON.includes(p.id));
+  });
+  it("shows the AI label to parents only on the page for a note written with AI help (#699)", () => {
+    const pages = lessonSummaryDemoPages("");
+    const html = (id: string) => pages[`${LESSON_SUMMARY_DEMO_DIR}/${id}.html`];
+    expect(html("parent-ai")).toContain("Tóm tắt có sự hỗ trợ của AI, giáo viên đã duyệt");
+    expect(html("parent-manual")).not.toContain("ai-label");
+    expect(html("parent-manual")).not.toContain("hỗ trợ của AI");
+    expect(html("replace-confirm")).toContain("Thay bản nháp hiện tại?");
   });
 });
