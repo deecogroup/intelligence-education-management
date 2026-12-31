@@ -1730,6 +1730,9 @@
     "follow": "Theo dõi",
     "unfollow": "Bỏ theo dõi"
   },
+  "portal": {
+    "aiNoteLabel": "Tóm tắt có sự hỗ trợ của AI, giáo viên đã duyệt"
+  },
   "portalForbidden": {
     "title": "Trang này dành cho nhân viên trung tâm",
     "description": "Phụ huynh và học viên xem thông tin học tập trên cổng thông tin của trung tâm.",

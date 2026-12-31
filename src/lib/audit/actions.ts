@@ -1368,6 +1368,7 @@ export const LESSON_REPORT_AUDIT_FIELDS = [
   "carryOver",
   "materials",
   "teacherNote",
+  "aiAssisted",
   "exercises",
 ] as const;
 

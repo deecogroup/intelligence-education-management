@@ -159,6 +159,7 @@ describe("prefillForm", () => {
       carryOverNote: null,
       materials: [{ label: "Sách", url: "https://example.com/b" }],
       teacherNote: null,
+      aiAssisted: false,
     });
   });
 
@@ -249,6 +250,35 @@ describe("changedFields", () => {
         { ...partial, syllabusLessonId: LESSON },
       ),
     ).toEqual(["coverage", "coveredContent", "carryOver"]);
+  });
+});
+
+describe("aiAssisted (#699, ADR 0031 section 9)", () => {
+  const base = toStored(saveLessonReportSchema.parse(input({ teacherNote: "Cả lớp học tốt (mẫu)" })));
+
+  it("defaults to false, is read back and carried by toStored and storedFromRow", () => {
+    expect(saveLessonReportSchema.parse(input()).aiAssisted).toBe(false);
+    expect(saveLessonReportSchema.safeParse(input({ aiAssisted: "yes" })).success).toBe(false);
+    const marked = toStored(saveLessonReportSchema.parse(input({ teacherNote: "x", aiAssisted: true })));
+    expect(marked.aiAssisted).toBe(true);
+    expect(storedFromRow(marked).aiAssisted).toBe(true);
+    expect(fromStored(marked).aiAssisted).toBe(true);
+  });
+
+  it("is a change of its own: the same note with a new mark is not 'nothing changed'", () => {
+    const stored = { ...storedFromRow(base), syllabusLessonId: LESSON };
+    expect(changedFields(stored, { ...base, syllabusLessonId: LESSON })).toEqual([]);
+    expect(changedFields(stored, { ...base, aiAssisted: true, syllabusLessonId: LESSON })).toEqual(["aiAssisted"]);
+    expect(changedFields({ ...stored, aiAssisted: true }, { ...base, syllabusLessonId: LESSON })).toEqual(["aiAssisted"]);
+  });
+
+  it("is listed for a new marked report", () => {
+    expect(changedFields(null, { ...base, aiAssisted: true, coveredContent: {}, syllabusLessonId: null })).toEqual([
+      "coverage",
+      "topic",
+      "teacherNote",
+      "aiAssisted",
+    ]);
   });
 });
 

@@ -942,6 +942,21 @@ export async function insertPortalLessonFixture(
   });
 }
 
+/**
+ * A taught session of a portal family fixture's class that `teacherId` (a seeded teacher with a login) can write the
+ * report of: it started 20 minutes ago, has no report and no room (#699). Removed with the fixture's class.
+ */
+export async function insertPortalSessionForTeacher(t: SeedCenter, f: PortalFamilyFixture, teacherId: string): Promise<{ sessionId: string }> {
+  return asOwner(t, async (tx) => {
+    const [s] = (await tx.execute(
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, teacher_id, status, taught_at)
+          select c.tenant_id, c.branch_id, c.id, 200, now() - interval '20 minutes', now() + interval '70 minutes', ${teacherId}, 'taught', now() - interval '20 minutes'
+            from class c where c.id = ${f.classId} returning id`,
+    )) as unknown as { id: string }[];
+    return { sessionId: s.id };
+  });
+}
+
 export type PortalAttendanceFixture = {
   /** Taught two days ago: the child was excused (with a staff note families never see). */
   excusedSessionId: string;

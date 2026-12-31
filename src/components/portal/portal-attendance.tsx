@@ -1,6 +1,7 @@
 import { CalendarCheckIcon, ChevronRightIcon, TicketIcon, UserRoundXIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { AiNoteLabel } from "@/components/portal/ai-note-label";
 import { ChildSwitcher } from "@/components/shells/child-switcher";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -192,6 +193,7 @@ function SessionCard({ item }: { item: PortalAttendanceItem }) {
           {item.teacherNote}
         </p>
       )}
+      {item.teacherNote && item.aiAssisted && <AiNoteLabel testId="portal-attendance-ai-label" />}
       {item.lessonHref && (
         <Link
           href={item.lessonHref}

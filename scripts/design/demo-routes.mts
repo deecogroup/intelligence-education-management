@@ -203,7 +203,7 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 138, path: "/design/138/error", role: "owner", viewport: "phone" },
   { issue: 138, path: "/design/138/topic-required", role: "owner", viewport: "phone" },
   { issue: 138, path: "/design/138/off", role: "owner", viewport: "phone" },
-  // #699 follow-up (design only, the real screens are unchanged until the owner approves): the label parents see, and the teacher phone fixes.
+  // #699 follow-up (the label is now on the real portal lesson and attendance pages; the teacher phone fixes remain design pages): the label parents see, and the teacher phone fixes.
   { issue: 699, path: "/design/138/parent-ai", role: "parent", viewport: "phone" },
   { issue: 699, path: "/design/138/parent-manual", role: "parent", viewport: "phone" },
   { issue: 699, path: "/design/138/parent-wording", role: "parent", viewport: "phone" },

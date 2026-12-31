@@ -1114,6 +1114,13 @@
       "when": 1800480000000,
       "tag": "0194_support_access",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1800560000000,
+      "tag": "0195_lesson_report_ai_assisted",
+      "breakpoints": true
     }
   ]
 }

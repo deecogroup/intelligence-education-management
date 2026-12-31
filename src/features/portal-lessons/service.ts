@@ -215,6 +215,8 @@ export type PortalLessonDetail = {
   } | null;
   materials: Material[];
   teacherNote: string | null;
+  /** AI helped write the note (#699): the page says so under it. */
+  aiAssisted: boolean;
   attendance: AttendanceStatus | null;
   exercises: PortalExercise[];
 };
@@ -232,6 +234,7 @@ type DetailRow = {
   carry_over: unknown;
   materials: unknown;
   teacher_note: string | null;
+  ai_assisted: boolean;
   lesson_sequence_no: number | null;
   lesson_title: string | null;
   attendance_status: string | null;
@@ -261,7 +264,7 @@ export async function loadPortalLesson(
   const timeZone = await portalTimeZone(tx);
   const [r] = (await tx.execute(sql`
     select class_session_id, class_name, course_name, starts_at, ends_at, session_day, topic, coverage, covered_content,
-           carry_over, materials, teacher_note, lesson_sequence_no, lesson_title, attendance_status, exercises
+           carry_over, materials, teacher_note, ai_assisted, lesson_sequence_no, lesson_title, attendance_status, exercises
       from app_portal_student_lesson(${account.portalAccountId}::uuid, ${selection.child.studentId}::uuid, ${sessionId}::uuid)`)) as unknown as DetailRow[];
   if (!r) return null;
   const partial = r.coverage === "partial";
@@ -288,6 +291,7 @@ export async function loadPortalLesson(
       // Only http(s) links reach the page, whoever stored them.
       materials: readMaterials(r.materials),
       teacherNote: r.teacher_note,
+      aiAssisted: r.ai_assisted === true && !!r.teacher_note?.trim(),
       attendance: status(r.attendance_status),
       exercises: readPortalExercises(r.exercises),
     },
